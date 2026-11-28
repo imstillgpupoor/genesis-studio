@@ -1,236 +1,304 @@
 # Genesis Studio: Plan
 
-An editor and workbench for the [Genesis World](https://github.com/Genesis-Embodied-AI/genesis-world) simulator, aiming for feature parity with NVIDIA Isaac Sim and built in Genesis's own design language.
+**The open-source studio and scene editor for [Genesis World](https://github.com/Genesis-Embodied-AI/genesis-world), and a starting point for teams building their own alternative to NVIDIA Isaac Sim.**
 
-Status: planning, as of 2026-11-27. Targets genesis-world v1.5.x and uses Isaac Sim 6.2 as the parity reference.
+Licensed Apache-2.0, the same as genesis-world. Status: planning, as of 2026-11-27. Targets genesis-world v1.5.x. Isaac Sim 6.2 is the parity reference.
 
 ---
 
-## 1. Competitive landscape
+## 1. Positioning
 
-**There is no studio or scene editor in the Genesis ecosystem today.** These are the closest things:
+### What we are
+Genesis World has a fast, differentiable, multiphysics engine with a Python API, but no studio. Isaac Sim has a studio, but it is tied to Omniverse, RTX GPUs, and NVIDIA's stack. Genesis Studio fills that gap:
+
+- **An entrypoint.** The first thing a team opens to get into simulation: `pip install genesis-studio`, run `gs-studio`, import a robot, press Play. No script needed to start, and a script is available at every step.
+- **A foundation.** Core is a small editor (stage, inspector, viewport, play/stop, command bus) plus a stable extension SDK. Everything else, including robotics tools, sensors, synthetic data, learning, and ROS 2, is built as extensions on that SDK.
+- **A starting point, not a finished product.** A team can fork it, or better, ship a **Studio distribution**: core plus their own extensions, branding, and default layout (the way Omniverse Kit apps or VS Code distributions work). The Isaac Sim parity matrix (§5) is a public roadmap that teams and the community build out together.
+
+### Who it's for
+1. **Robotics teams and startups** who want an Isaac Sim-style workflow without Omniverse, RTX-only hardware, or a closed stack.
+2. **Research labs** already on Genesis who want a GUI for scene setup, debugging, tuning, and demos, without giving up their scripts.
+3. **Platform teams** building internal simulation tools who need a permissively licensed base to extend.
+
+### What we are not
+- Not a fork of Genesis World. Studio uses only public APIs and sends missing hooks upstream as PRs.
+- Not trying to reach full parity alone. The core team owns the core and the reference extensions. The rest of the parity tracks are designed so outside contributors can own them.
+- Not competing with the Genesis World maintainers. If upstream wants to adopt Studio, or any part of it, that counts as a win.
+
+---
+
+## 2. Landscape (as of 2026-11-27)
+
+**Nothing equivalent exists in the Genesis ecosystem.** These are the closest things:
 
 | What exists | What it does | What it lacks |
 |---|---|---|
-| Built-in viewer (`show_viewer=True`, pyrender rasterizer) | Camera control, follow-entity, on-screen recording, debug draw API, debug/collision/SDF view modes, keybinds, viewer plugins | No scene tree, inspector, picking-to-select, gizmos, undo, or save |
-| ImGui overlay (`ViewerOptions(enable_gui=True)`, `imgui-bundle`) | Play/pause/step/reset, flat entity browser, per-DOF joint sliders, visual/collision/wireframe toggles, camera sliders, "Rebuild Scene", custom panels via `ImGuiOverlayPlugin.register_panel` | No hierarchy, no property editing, no transform gizmos, no asset browser, no authoring workflow |
-| `gs.InteractiveScene` | Enables "Add Entity" / remove entity in the overlay | Barely documented. **It shows upstream is moving toward live editing** |
+| Built-in viewer (`show_viewer=True`, pyrender rasterizer) | Camera control, follow-entity, recording, debug draw API, collision/SDF debug views, keybinds, viewer plugins | Scene tree, inspector, select-by-click, gizmos, undo, save |
+| ImGui overlay (`ViewerOptions(enable_gui=True)`) | Play/pause/step/reset, flat entity browser, per-DOF joint sliders, visibility toggles, camera sliders, "Rebuild Scene", custom panels | Hierarchy, property editing, transform gizmos, asset browser, authoring workflow |
+| `gs.InteractiveScene` | Enables add/remove entity in the overlay | Barely documented. A natural upstream hook for Studio's live editing |
 | `gs` CLI: `launch`, `play`, `replay` (`.gstraj`), `animate` | Opens URDF/MJCF/USD/mesh/`.gscene`, bit-exact trajectory replay | Viewer only |
-| `real-time-monitor` (Genesis-Embodied-AI) | Real-time behavior profiler (GUI + probe) | A developer tool, not an editor |
+| `real-time-monitor` (Genesis-Embodied-AI) | Real-time behavior profiler | A developer tool, not an editor |
 
-The Genesis-Embodied-AI GitHub org, genesis.ai, and community search turn up no studio, web UI, cloud platform, SDG product, or asset library. Genesis AI's only commercial item listed is the "Eno" waitlist.
-
-**Strategic risk:** Genesis AI just announced a $500M Series A, and `gs.InteractiveScene` suggests editing is on their radar. Plan accordingly (see §9).
-
-**Isaac Sim (the reference)** is at 6.2 GA (Oct 2026, Kit 110.4). It is now multi-backend (PhysX + Newton/MuJoCo-Warp), ships an MCP server and agent skills, Gaussian splats (NuRec), Isaac Teleop, System Identification, a multi-backend Gain Tuner, ros2_control, and a SimReady library of about 1.5k assets. Cortex and Lula are removed or deprecated in favor of cuMotion and the new Motion Generation API.
+**Isaac Sim (the reference)** is at 6.2 GA (Oct 2026, Kit 110.4). It runs PhysX and Newton/MuJoCo-Warp backends and ships an MCP server and agent skills, Gaussian splats (NuRec), Isaac Teleop, System Identification, a multi-backend Gain Tuner, ros2_control, and a SimReady library of about 1.5k assets.
 
 ---
 
-## 2. Design principles (the "Genesis design language")
+## 3. Design principles (the "Genesis design language")
 
-Genesis's stated philosophy is: *transparent and Pythonic, one scene / one state, fast at full accuracy, differentiable by design, perception built in, easy to start / easy to scale (single pip install).* Studio carries these into the editor:
+Genesis's stated philosophy is: *transparent and Pythonic, one scene / one state, fast at full accuracy, differentiable by design, perception built in, easy to start / easy to scale.* Studio carries these into the editor and adds two of its own:
 
-1. **Every click is a line of Python.** Every edit is a command that knows how to print itself as `gs` API code. The console shows that code live. A project can be exported to a plain, readable Python script at any time, with no opaque project binary.
-2. **`pip install genesis-studio`, then `gs-studio`.** No launcher, no Nucleus, no Kit. A single wheel ships with the prebuilt web UI.
-3. **Thin over Genesis, never a fork.** Studio uses only public Genesis APIs. Anything missing goes upstream as a PR to genesis-world. Studio never patches physics.
-4. **Attach to your script, don't replace it.** Researchers keep their training scripts. One line, `genesis_studio.attach(scene)`, gives them the full studio on a live scene. This is the Genesis equivalent of Isaac's "standalone Python vs GUI" split, but unified.
-5. **Remote-first.** The UI is a browser client, so the GPU box can be anywhere (SSH tunnel, cluster node, cloud). Desktop, Jupyter, and WebXR fall out of the same client.
-6. **One scene, one state.** The project document is a declarative description of a `gs.Scene`. Play builds it. Stop returns to the document.
-7. **Batched and differentiable are first-class UI concepts.** Show N environments, edit heterogeneous envs, and visualize and optimize gradients. Isaac can't do this.
+1. **Every click is a line of Python.** Every edit is a command that prints itself as `gs` code. The console shows the code live. Export to a readable script at any time. No opaque project binary.
+2. **One pip install.** `pip install genesis-studio`, then `gs-studio`. No launcher, Nucleus, or Kit. The prebuilt web UI ships inside the wheel.
+3. **Thin over Genesis.** Only public Genesis APIs, all behind one adapter module. Missing hooks go upstream.
+4. **Attach to your script, don't replace it.** One line, `genesis_studio.attach(scene)`, puts the studio on a live training script.
+5. **Remote-first.** The UI is a browser client, so the GPU box can be anywhere. Desktop (Tauri), Jupyter, and WebXR all reuse the same client.
+6. **One scene, one state.** A project is a declarative description of a `gs.Scene`. Play builds it. Stop returns to the document.
+7. **Batched and differentiable are first-class.** N-env views, heterogeneous envs, and gradient tools.
+8. **Extensions over core (new).** If a feature can be an extension, it is one. First-party features use the same public SDK that outside teams get.
+9. **Forkable by design (new).** Branding, default layout, bundled extensions, and menus are configuration. A team can ship its own sim product without patching core.
 
 ---
 
-## 3. Architecture
+## 4. Architecture
 
 ```
-┌──────────────────────── Browser / Tauri / Jupyter / WebXR ───────────────────────┐
-│ React shell (dockable layout) │ Viewport (three.js WebGPU) │ Inspector │ Tree │ … │
-│ Client state mirror (zustand) │ Gizmos, picking, debug draw (client-side)          │
-└──────────────▲──────────────── WebSocket (msgpack + binary) / WebRTC ─────────────┘
-               │
-┌──────────────┴─────────────────── studio-server (Python, same process as Genesis) ─┐
-│ Transport: Starlette/FastAPI, WS RPC, binary state frames, aiortc video          │
-│ Command bus: do / undo / to_python / validate  ◄── UI, MCP, scripts, collab       │
-│ Stage (document): settings, entities, sensors, cameras, lights, behaviors        │
-│ Session: Edit ⇄ Build ⇄ Play/Pause/Step ⇄ Stop, with live setters while playing   │
-│ Services: importers, assets, sensors, SDG, learning, ROS 2, teleop, recorder      │
-│ Extension host: entry-point plugins (Python + optional web bundle)                │
-│ Genesis adapter (gsapi/): the ONLY module importing genesis internals             │
-└───────────────────────────────────────────────────────────────────────────────────┘
-               │ in-process
-        genesis-world (solvers · Nyx/Luisa/pyrender/Madrona · Quadrants)
+┌──────────────────── Browser / Tauri / Jupyter / WebXR ────────────────────┐
+│ React shell (dockable) │ Viewport (three.js WebGPU) │ Inspector │ Tree │ … │
+│ Extension panels (ES modules via web SDK) │ Gizmos, picking, debug draw    │
+└────────────▲─────────────── WebSocket (msgpack + binary) / WebRTC ────────┘
+             │
+┌────────────┴────────────── studio-server (Python, in-process with Genesis) ─┐
+│ Transport: Starlette, WS RPC, binary state frames, aiortc video             │
+│ Command bus: do / undo / to_python / requires_rebuild ◄─ UI, MCP, scripts   │
+│ Stage (document) │ Session: Edit ⇄ Build ⇄ Play/Pause/Step ⇄ Stop          │
+│ Extension host + Distribution config (branding, layout, bundled exts)      │
+│ gsapi/: the ONLY module that touches genesis-world                         │
+└─────────────────────────────────────────────────────────────────────────────┘
+             │ in-process
+      genesis-world (solvers · Nyx/Luisa/pyrender/Madrona · Quadrants)
 ```
 
-### 3.1 Stage (document model)
-- A tree of typed nodes: `SceneSettings` (sim/rigid/MPM/SPH/PBD/FEM/coupler/vis options), `Entity` (morph + material + surface + vis options), `Sensor`, `Camera`, `Light`, `Behavior` (Python component), `Group`, and `Randomizer`.
-- **Node fields are typed by Genesis's own option classes.** The inspector is generated from their schemas, so new upstream options show up automatically (assumption to verify in Phase 0, item S1).
-- On disk: a `my_project.gstudio/` directory containing `stage.json` (diffable, merge-friendly), `assets/`, `behaviors/*.py`, and `recordings/*.gstraj`.
-- Interop: import and export `.gscene` (`scene.export`), USD, URDF, and MJCF. Export to Python script.
+### 4.1 Stage (document model)
+- A tree of typed nodes: `SceneSettings`, `Entity` (morph + material + surface + vis), `Sensor`, `Camera`, `Light`, `Behavior` (Python component), `Group`, `Randomizer`.
+- Node fields are typed by Genesis's own option classes, so the inspector is generated from their schemas and new upstream options appear automatically (verify in spike S1).
+- On disk: a `my_project.gstudio/` directory containing `stage.json` (diffable), `assets/`, `behaviors/*.py`, and `recordings/*.gstraj`.
+- Interop: `.gscene`, USD, URDF, MJCF, and export to Python.
 
-### 3.2 Command bus
-A single abstraction powers undo/redo, macro recording, the Python console log, MCP tools, scripting, and (later) multi-user collaboration. Commands are small dataclasses with `do`, `undo`, `to_python`, and `requires_rebuild`.
+### 4.2 Command bus
+A single abstraction behind undo/redo, the console log, macros, MCP tools, scripting, and later collaboration. Extensions register their own commands, which get all of these for free.
 
-### 3.3 Session lifecycle
-- **Edit:** mutate the document only. Nothing is compiled.
-- **Build:** document → `gs.Scene` → `scene.build(n_envs=…)`, using Quadrants fastcache. Show progress, and cache the build keyed by document hash.
-- **Play/Pause/Step/Stop:** Stop restores the document state.
-- **Live edits during Play:** fields with runtime setters (poses, DOF targets, gains, and others; S4) apply immediately. Fields that need a rebuild get a ⟳ badge in the inspector and are queued.
-- **Latency budget:** transform edit while playing < 16 ms; full rebuild of a Franka + 10 objects scene < 3 s warm.
+### 4.3 Session lifecycle
+- **Edit:** mutate the document only.
+- **Build:** document → `gs.Scene` → `scene.build(n_envs=…)`, cached by document hash plus Quadrants fastcache.
+- **Play/Pause/Step/Stop:** Stop restores the document.
+- **Live edits:** fields with runtime setters apply immediately. Fields that need a rebuild get a ⟳ badge (spike S4).
+- **Budget:** live transform edit < 16 ms. Warm rebuild of Franka + 10 objects < 3 s.
 
-### 3.4 Rendering: two paths
-1. **Interactive viewport (client-rendered).** Meshes are uploaded once as glTF. Each frame streams packed `float32` link poses plus particle buffers with LOD and decimation. Selection, gizmos, grids, and debug draw are all client-side. This uses little bandwidth, feels snappy over SSH, and needs no server GPU rendering.
-2. **Render viewport and sensor views (server-rendered).** Nyx, Luisa, pyrender, or Madrona camera output is encoded to H.264 over WebRTC (JPEG over WS as a fallback). Used for photoreal preview, camera sensors, AOVs (depth, segmentation, normals), and Gaussian splats.
+### 4.4 Rendering: two paths
+1. **Interactive viewport (client-rendered):** glTF uploaded once, then per-frame packed `float32` link poses plus decimated particle buffers. Gizmos, selection, and debug draw run client-side. Snappy over SSH.
+2. **Render and sensor views (server-rendered):** Nyx, Luisa, pyrender, or Madrona frames sent as H.264 over WebRTC (JPEG over WS as a fallback). Used for photoreal preview, camera sensors, AOVs, and Gaussian splats.
 
-Picking: client raycast → `(entity, link, geom)` IDs → server.
+### 4.5 Extension SDK (the product surface for teams)
+- **Python side:** entry-point group `genesis_studio.extensions`. Extensions contribute commands, services, stage node types, inspector widgets, importers/exporters, sensors, randomizers, writers, menu items, and MCP tools.
+- **Web side:** `@genesis-studio/sdk` npm package. Panels are ES modules loaded at runtime, with typed access to stage state, selection, commands, and plots.
+- **Stability tiers:** `stable` (semver-guarded, deprecation window ≥ 2 minor releases), `provisional`, and `internal`. Downstream teams build on `stable` only.
+- **Tooling:** `gs-studio new-extension`, hot reload, an extension test harness (headless session + golden stages).
 
-### 3.5 Extensions
-- A Python entry-point group `genesis_studio.extensions`. An extension can provide commands, services, menu items, panels (a web ES-module bundle), node types, importers, writers, and randomizers.
-- **First-party features are built as extensions** (as Isaac does), which forces the API to stay good.
-- Hot reload in dev mode. A registry (index on GitHub) comes later.
+### 4.6 Studio distributions
+`gs-studio new-distribution acme-sim` scaffolds a pip package that pins a core version and declares app name, icon, theme, default layout, bundled extensions, default project template, and menu overrides. The result runs as `acme-sim`. This is the main path for "start here and build your own Isaac Sim alternative."
 
-### 3.6 Attach mode
-`genesis_studio.attach(scene, port=…)` hooks a user's running script (via the viewer-plugin / step-hook API; S8). In attach mode the user's script owns stepping and Studio is read-mostly with live setters. "Detach to project" snapshots the live scene into a `.gstudio` document.
+### 4.7 Attach mode
+`genesis_studio.attach(scene)` hooks a running script (via viewer-plugin or step hooks; spike S8). The script owns stepping, and Studio is read-mostly with live setters. "Detach to project" snapshots the scene into a `.gstudio` document.
 
-### 3.7 Agent surface
-An MCP server exposes the command bus plus query APIs (stage, state, render a view, run N steps, read sensor). Claude Code skills cover common workflows (import robot, tune gains, build SDG job). This comes almost for free because of §3.2. Isaac shipped this in 6.1–6.2, so it is table stakes now.
+### 4.8 Agent surface
+An MCP server exposes the command bus plus queries (stage, state, render a view, run N steps, read sensor). Claude Code skills cover common workflows. Isaac Sim shipped this in 6.1–6.2, so it is table stakes.
 
-### 3.8 Stack
+### 4.9 Stack
 
 | Layer | Choice | Why |
 |---|---|---|
-| Server | Python ≥3.12, Starlette/FastAPI, `websockets`, msgpack, `aiortc` | Same process and Python range as genesis-world |
-| Client | TypeScript, React, three.js (WebGPU with WebGL2 fallback), dockview, React Flow, uPlot, Monaco | Mature, permissively licensed, handles big trees and tables, plus node graph, plots, and a code editor |
-| Desktop | Tauri shell (later) | Small native wrapper around the same client |
-| Notebook | anywidget | Embed the viewport and inspector in Jupyter |
-| Packaging | One wheel, prebuilt web assets inside | Keeps "single pip install" true |
+| Server | Python ≥3.12, Starlette, `websockets`, msgpack, `aiortc` | Same process and Python range as genesis-world |
+| Client | TypeScript, React, three.js (WebGPU with WebGL2 fallback), dockview, React Flow, uPlot, Monaco | Mature, permissively licensed (MIT/Apache) |
+| Desktop | Tauri (later) | Thin native wrapper |
+| Notebook | anywidget | Viewport and inspector in Jupyter |
+| Docs | MkDocs Material + mkdocstrings | Same Python-docs feel as the ecosystem |
 
-**Alternative considered: extend the native ImGui overlay** (imgui-bundle already includes docking, ImGuizmo, node-editor, and implot, and Genesis depends on it). That route stays all-Python and has zero web stack, but it gives up remote and headless use, WebXR, Jupyter, collaboration, and rich tables and text editing. Studio may still upstream small overlay fixes, but this is not the main product.
-
----
-
-## 4. Parity matrix: Isaac Sim 6.2 → Genesis Studio
-
-Phases: P1 Editor core · P2 Robotics · P3 Multiphysics · P4 Sensors & rendering · P5 Data · P6 Learning & teleop · P7 Integrations · P8 Ecosystem.
-
-| Isaac Sim area | Isaac feature | Genesis Studio equivalent | Genesis building blocks | Phase |
-|---|---|---|---|---|
-| **Editor shell** | Viewport, Stage tree, Property panel, layouts, preferences, shortcuts | Dockable shell, multi-viewport, hierarchical Stage tree, schema-driven Inspector, layout presets, prefs, shortcut map | Stage + option schemas | P1 |
-| | Selection modes, transform gizmos, snapping, measure | Entity/link/geom selection, translate/rotate/scale gizmos (local/world, snap), measure tool | Client raycast, `set_pos/quat` | P1 |
-| | Undo/redo, copy/paste, grouping | Command bus | — | P1 |
-| | Script Editor, Python server, Jupyter, VS Code | Console with live `gs` code log, Monaco script editor, Jupyter widget, attach mode | Command `to_python` | P1 |
-| | Content / Material / Asset browsers | Asset browser (Genesis bundled assets, local folders, HF Hub), material browser | `gs` assets dir | P1 / P8 |
-| **Simulation control** | Play/Pause/Stop, timeline, physics stepping settings | Play/Pause/Step/Stop, realtime factor, dt/substeps; timeline scrubbing over recordings | `scene.step`, `realtime_factor`, `.gstraj` | P1 |
-| | Simulation Data Visualizer, Physics Inspector, Debug window | Live plot panel (any state or sensor signal), physics inspector (contacts, forces, constraint stats), perf HUD (steps/s, compile time) | Debug draw, `RigidVisOptions.contact_force_scale`, real-time-monitor | P2 |
-| **Import / export** | URDF importer/exporter, MJCF importer, USD, Onshape/CAD Converter, ShapeNet, Heightmap | Import wizard (URDF/MJCF/USD/OBJ/GLB/3DGS) with options (fixed base, convexify, decimate, merge fixed links); exporters to URDF/MJCF/USD/`.gscene`/Python; heightfield terrain generator; CAD via STEP→mesh (OCP) | `gs.morphs.*`, USD parser, terrain morph | P1 / P2 / P8 |
-| | Asset Transformer, Asset Validation, SimReady tiers | **"Genesis-Ready" validator**: inertia sanity, mass, collision coverage, joint limits, self-collision, solver compatibility (rigid/MPM/FEM) | — | P2 |
-| **Robot setup** | Robot Assembler | Attach gripper or tool to arm flange, merge into one articulation | Morph composition | P2 |
-| | Robot & Joint Inspector, Robot Poser / IK | Joint tree, limits, drives; drag end-effector → IK pose; save named poses | `inverse_kinematics`, batched IK | P2 |
-| | Gain Tuner (step/sinusoid/stress, multi-backend) | Gain Tuner: kp/kv per DOF, step/sinusoid/chirp tests, tracking-error plots, auto-tune | `set_dofs_kp/kv`, PD control | P2 |
-| | System Identification (experimental) | **Gradient-based SysID**: fit mass, friction, damping, and gains to real logs via autodiff, with tuned/untuned validation | Differentiable rigid sim | P6 |
-| | Self-Collision Detector, Mesh merge, Grasp Editor, Surface Gripper, XRDF editor | Self-collision pair editor, collision mesh editor (convex decomposition params), grasp editor (pose library), suction gripper behavior | Collision geoms, coacd | P2 |
-| | Virtual Gantry | Kinematic gantry/mocap body behavior | Kinematic entities | P2 |
-| **Physics** | PhysX + Newton backends, MuJoCo attribute editor | Per-solver settings panels: Rigid, MPM, SPH/DFSPH, PBD, FEM, and coupler (explicit / SAP / IPC); hybrid entities | `gs.options.*Options` | P1 (rigid) / P3 |
-| | Deformables (limited), hydroelastic contacts | **Full multiphysics authoring**: MPM materials (elastic, plastic, sand, snow, liquid), FEM (elastic, muscle), PBD (cloth, elastoplastic, liquid), SPH liquids, emitters, particle viz modes | `gs.materials.*`, emitters | P3 |
-| **Sensors** | Camera, depth, RTX lidar/radar/acoustic, IMU, contact, effort, joint state, raycast | Sensor authoring + viz (frustums, rays, contact arrows) + live plots + noise models: camera, depth, lidar, IMU, contact force, tactile, temperature grid, surface distance | Genesis sensors API | P4 |
-| | Camera calibration API (intrinsics/extrinsics, FOV coverage) | Intrinsics/extrinsics editor, FOV coverage overlay, calibration-target helper | Camera sensors | P4 |
-| **Rendering** | RTX real-time / path tracing, materials, lights, HDRI | Render modes: raster / Nyx / Luisa path-trace; material + light + HDRI editors; AOV picker | Nyx, Luisa, pyrender | P4 |
-| | NuRec Gaussian splats | 3DGS import + render + collision proxy | Nyx 3DGS support | P4 |
-| **Synthetic data** | Replicator (randomizers, annotators, writers), Synthetic Data Recorder | **SDG panel + `genesis_studio.synth` API**: randomizers (pose, material, light, camera, physics params, distractors), annotators (RGB, depth, seg, bbox 2D/3D, normals, flow, keypoints), writers (COCO, KITTI, BOP, HDF5, Zarr, **LeRobot**), using **batch rendering across thousands of envs** | Madrona batch renderer, `n_envs` | P5 |
-| | MobilityGen, Grasping SDG, Teleop SDG, Cosmos SDG, Infinigen envs | Navigation trajectory generator, grasp dataset generator, teleop-to-dataset, video-model augmentation hook, procedural environment builder | — | P5 / P8 |
-| | Replicator Agent, behavior trees, VLM captioning | Scripted actors via Behaviors + py_trees; VLM captioning writer | — | P5 |
-| **Visual scripting** | OmniGraph / Action Graph | **Behaviors first** (Python components on entities, hot-reloaded). **Node graph later**, which *compiles to readable Python*, so no hidden runtime | Command bus, React Flow | P2 (behaviors) / P8 (graph) |
-| **Motion generation** | Motion Generation API, cuMotion, PINK IK, diff-drive / Ackermann / holonomic controllers | Planner panel (`plan_path`, OMPL), batched IK, optional cuRobo integration, **trajectory optimization via autodiff**, wheeled-base controllers | IK, path planning, autodiff | P2 / P6 |
-| | State machines (py_trees, behavior trees) | py_trees behavior + BT viewer panel | — | P6 |
-| **Learning (Isaac Lab)** | RL envs, policy deploy, ONNX, SIL tests | **Train tab**: env builder (obs/action/reward terms from stage), launch rsl_rl / skrl / Eden locally or remotely, live curves, policy playback in viewport, ONNX export, deterministic SIL regression tests via `.gstraj` | Parallel envs, `gs replay` | P6 |
-| **Teleop** | Isaac Teleop (XR, retargeting, grippers) | Keyboard/gamepad/SpaceMouse, **WebXR** (Quest browser, no CloudXR), LeRobot leader-follower arms (SO-100/101), hand retargeting, recording to LeRobot datasets | Command bus, IK | P6 |
-| **ROS / external** | ROS 2 bridge (clock, TF, sensors, Nav2, MoveIt 2, ros2_control), ZeroMQ bridge | ROS 2 extension (clock, TF, joint_states, sensors, cmd_vel, auto namespaces), ros2_control hardware interface, MoveIt 2 / Nav2 samples, ZeroMQ bridge | rclpy | P7 |
-| **Assets** | SimReady library, NVIDIA Asset Browser, asset search | Curated library (Genesis assets + Objaverse/HF imports run through the validator), embedding-based semantic search, tags | — | P8 |
-| **Cloud / streaming** | WebRTC livestream, Docker, cloud launch guides | Remote by default (browser), Docker image, one-command cloud launch (SkyPilot), WebRTC for render views | — | P1 (remote) / P8 |
-| **Extensions** | Kit extension system, templates, hot reload | Entry-point extensions, `gs-studio new-extension` template, hot reload, registry | — | P1 (host) / P8 (registry) |
-| **AI / agents** | MCP server, agent skills | MCP server over the command bus, Claude Code skills, text-to-scene | Command bus | P1 (MCP) / P8 |
+Alternative considered: extending the native ImGui overlay. It is simpler, but gives up remote use, Jupyter, WebXR, and a web extension SDK that teams can build product UI with. Studio may still upstream small overlay fixes.
 
 ---
 
-## 5. Beyond parity (where Genesis Studio can beat Isaac)
+## 5. Parity matrix: Isaac Sim 6.2 → Genesis Studio
 
-1. **Multiphysics authoring.** Soft bodies, granular media, fluids, and cloth coupled with robots, with real material editors. Isaac's deformable support is thin.
-2. **Differentiable tooling.** Gradient-based SysID, trajectory optimization, gradient visualization on the stage, and "optimize this parameter" from any inspector field.
-3. **Batched-env view.** Grid or overlay of N envs, per-env inspection, heterogeneous env editing, and randomization preview before you train.
-4. **Bit-exact replay timeline.** Scrub, compare runs side by side, and "fork from frame" (restore state at t and branch the sim).
-5. **Attach mode.** Keep your script and gain a studio. No other sim editor does this cleanly.
-6. **Lightweight install.** pip, browser, laptop-to-datacenter, macOS (Metal) included. Isaac requires RTX GPUs and Linux/Windows.
+**Owner:** **Core** = core team, in the core package. **Ref** = core team, as a reference extension. **Open** = an extension track designed for community or partner ownership, with a spec and scaffold from the core team.
+
+| Isaac Sim area | Isaac feature | Genesis Studio equivalent | Genesis building blocks | Phase | Owner |
+|---|---|---|---|---|---|
+| **Editor shell** | Viewport, Stage tree, Property panel, layouts, prefs, shortcuts | Dockable shell, multi-viewport, hierarchical stage tree, schema-driven inspector, layouts, prefs, shortcut map | Stage + option schemas | P1 | Core |
+| | Selection modes, gizmos, snapping, measure | Entity/link/geom selection, translate/rotate/scale gizmos (local/world, snap), measure | Client raycast, `set_pos/quat` | P1 | Core |
+| | Undo/redo, copy/paste, grouping | Command bus | — | P1 | Core |
+| | Script Editor, Python server, Jupyter, VS Code | Console with live `gs` log, Monaco editor, Jupyter widget, attach mode | `to_python` | P1 | Core |
+| | Content / Material / Asset browsers | Asset browser (bundled Genesis assets, local folders, HF Hub), material browser | `gs` assets | P1 / P8 | Core / Open |
+| **Sim control** | Play/Pause/Stop, timeline, stepping settings | Play/Pause/Step/Stop, realtime factor, dt/substeps, timeline scrubbing over recordings | `scene.step`, `.gstraj` | P1 | Core |
+| | Simulation Data Visualizer, Physics Inspector, Debug window | Live plots, physics inspector (contacts, forces), perf HUD | Debug draw, real-time-monitor | P2 | Ref |
+| **Import / export** | URDF/MJCF/USD importers, URDF exporter, Onshape/CAD, ShapeNet, Heightmap | Import wizard (URDF/MJCF/USD/OBJ/GLB/3DGS) with fixed base, convexify, decimate, merge links; exporters to URDF/MJCF/USD/`.gscene`/Python; heightfield terrain; CAD via STEP→mesh | `gs.morphs.*`, USD parser | P1 / P2 / P8 | Core / Open (CAD) |
+| | Asset Transformer, Asset Validation, SimReady tiers | **Genesis-Ready validator**: inertia, mass, collision coverage, joint limits, self-collision, solver compatibility | — | P2 | Ref |
+| **Robot setup** | Robot Assembler | Attach a gripper or tool to a flange, merge into one articulation | Morph composition | P2 | Ref |
+| | Robot & Joint Inspector, Robot Poser / IK | Joint tree, limits, drives; drag the end-effector → IK; named poses | `inverse_kinematics` | P2 | Ref |
+| | Gain Tuner | Per-DOF kp/kv, step/sinusoid/chirp tests, tracking plots, auto-tune | `set_dofs_kp/kv` | P2 | Ref |
+| | System Identification | **Gradient-based SysID** fitted to real logs, tuned vs. untuned validation | Differentiable rigid sim | P6 | Ref |
+| | Self-Collision Detector, Mesh merge, Grasp Editor, Surface Gripper, XRDF | Self-collision pair editor, collision-mesh editor (convex decomposition), grasp editor, suction gripper behavior | Collision geoms, coacd | P2 | Open |
+| | Virtual Gantry | Kinematic gantry/mocap behavior | Kinematic entities | P2 | Open |
+| **Physics** | PhysX + Newton backends, MuJoCo attribute editor | Per-solver panels: Rigid, MPM, SPH/DFSPH, PBD, FEM, coupler (explicit / SAP / IPC); hybrid entities | `gs.options.*Options` | P1 (rigid) / P3 | Core / Ref |
+| | Deformables, hydroelastic contacts | **Full multiphysics authoring**: MPM, FEM, PBD, and SPH materials; emitters; particle viz | `gs.materials.*` | P3 | Ref |
+| **Sensors** | Camera, depth, RTX lidar/radar, IMU, contact, effort, joint state, raycast | Sensor authoring, viz, plots, noise: camera, depth, lidar, IMU, contact, tactile, temperature, surface distance | Genesis sensors | P4 | Ref |
+| | Camera calibration API | Intrinsics/extrinsics editor, FOV coverage overlay | Camera sensors | P4 | Open |
+| **Rendering** | RTX raster/path tracing, materials, lights, HDRI | Raster / Nyx / Luisa modes; material, light, and HDRI editors; AOV picker | Nyx, Luisa, pyrender | P4 | Ref |
+| | NuRec Gaussian splats | 3DGS import, render, collision proxy | Nyx 3DGS | P4 | Open |
+| **Synthetic data** | Replicator, Synthetic Data Recorder | SDG panel + `genesis_studio.synth` API: randomizers, annotators, writers (COCO, KITTI, BOP, HDF5, Zarr, **LeRobot**), batch rendering across thousands of envs | Madrona, `n_envs` | P5 | Ref (API) / Open (writers) |
+| | MobilityGen, Grasping/Teleop/Cosmos SDG, Infinigen | Nav-trajectory gen, grasp dataset gen, teleop→dataset, video-model augmentation hook, procedural environments | — | P5 / P8 | Open |
+| | Replicator Agent, behavior trees, VLM captioning | Scripted actors via Behaviors + py_trees, VLM captioning writer | — | P5 | Open |
+| **Visual scripting** | OmniGraph / Action Graph | Behaviors first (Python components). A node graph later that **compiles to readable Python** | Command bus, React Flow | P2 / P8 | Core / Ref |
+| **Motion gen** | Motion Generation API, cuMotion, PINK, wheeled controllers | Planner panel (`plan_path`/OMPL), batched IK, optional cuRobo, autodiff trajectory optimization, wheeled-base controllers | IK, planning, autodiff | P2 / P6 | Ref / Open (cuRobo) |
+| | State machines / behavior trees | py_trees behavior + BT viewer | — | P6 | Open |
+| **Learning** | Isaac Lab envs, policy deploy, ONNX, SIL tests | Train tab: env builder from the stage, launch rsl_rl / skrl / Eden, live curves, policy playback, ONNX export, `.gstraj` regression tests | Parallel envs, `gs replay` | P6 | Ref |
+| **Teleop** | Isaac Teleop | Keyboard/gamepad/SpaceMouse, **WebXR** (no CloudXR), LeRobot leader arms (SO-100/101), retargeting, record to LeRobot | IK | P6 | Ref / Open (devices) |
+| **ROS / external** | ROS 2 bridge, Nav2, MoveIt 2, ros2_control, ZeroMQ | ROS 2 extension (clock, TF, joint_states, sensors, cmd_vel, namespaces), ros2_control interface, MoveIt 2 / Nav2 samples, ZeroMQ | rclpy | P7 | Open (spec'd by core) |
+| **Assets** | SimReady library, asset browser, asset search | Curated library run through the validator, semantic search, tags | — | P8 | Open |
+| **Cloud** | WebRTC livestream, Docker, cloud guides | Browser by default, Docker image, one-command cloud launch (SkyPilot) | — | P1 / P8 | Core / Open |
+| **Extensions** | Kit extensions, templates, hot reload | Extension SDK, templates, hot reload, **distributions**, registry | — | P1 / P8 | Core |
+| **AI / agents** | MCP server, agent skills | MCP over the command bus, Claude Code skills, text-to-scene | Command bus | P1 / P8 | Core / Open |
 
 ---
 
-## 6. Roadmap
+## 6. Beyond parity (what to lead with in marketing)
 
-Each phase ends in a shippable release. Scope is ordered by what robotics researchers actually use.
+1. **Multiphysics authoring:** soft bodies, granular media, fluids, and cloth coupled with robots.
+2. **Differentiable tooling:** gradient SysID, trajectory optimization, "optimize this field" from the inspector.
+3. **Batched-env view:** inspect and edit N heterogeneous envs, preview randomization before training.
+4. **Bit-exact replay timeline:** scrub, compare runs, fork from any frame.
+5. **Attach mode:** keep your script and gain a studio.
+6. **Lightweight and open:** pip, browser, laptop-to-datacenter, macOS (Metal), Apache-2.0, distributions for your own branded sim.
+
+---
+
+## 7. Roadmap
+
+P1 is the public launch. After P2, the remaining phases are parallel tracks: the core team ships the reference extension and spec for each, and Open items are labeled for contributors.
 
 | Phase | Deliverable | Exit criteria |
 |---|---|---|
-| **P0: Spikes** | Answers to §7 + throwaway prototype: WS server streaming Franka link poses into three.js | Feasibility settled. Architecture confirmed or revised |
-| **P1: Editor core (v0.1)** | Shell, viewport, stage tree, inspector, gizmos, undo, play/pause/step/stop, importers (URDF/MJCF/USD/mesh), save/load `.gstudio`, export to Python, console, attach mode, MCP server | Import a Franka, place objects, play, save, export a script that reproduces the scene exactly |
-| **P2: Robotics (v0.2)** | Robot/joint inspector, IK poser, gain tuner, assembler, collision tools, Genesis-Ready validator, plots, physics inspector, behaviors, recording + timeline | Tune a new arm's gains and record and replay a pick-and-place without writing code |
-| **P3: Multiphysics (v0.3)** | All solver panels, material editors, emitters, coupler settings, particle LOD streaming | Author a robot-pours-liquid / kneads-dough scene entirely in the UI |
-| **P4: Sensors & rendering (v0.4)** | Sensor authoring/viz, camera calibration, Nyx/Luisa render viewport, AOVs, 3DGS | Sensor rig with live plots, and a photoreal render of the same view |
-| **P5: Data (v0.5)** | SDG panel + API, randomizers, annotators, writers incl. LeRobot, batched rendering | 100k labeled frames from a randomized scene in one job |
-| **P6: Learning & teleop (v0.6)** | Train tab, policy playback, ONNX, gradient SysID, trajectory optimization, teleop (WebXR, leader arm), py_trees | Teleop → dataset → train → play the policy back, all from Studio |
-| **P7: Integrations (v0.7)** | ROS 2 bridge, ros2_control, MoveIt 2 / Nav2 samples, ZeroMQ | MoveIt 2 plans against a Studio-simulated arm |
-| **P8: Ecosystem (v1.0)** | Extension registry, asset library + semantic search, node graph, procedural environments, Docker/cloud, Tauri desktop, collaboration | Third-party extensions exist. Feature parity table above is all ✅ |
+| **P0: Spikes** | Answers to §10, plus a throwaway WS → three.js Franka pose stream | Architecture confirmed or revised |
+| **P1: Editor core + SDK, v0.1 (public launch)** | Shell, viewport, tree, inspector, gizmos, undo, play/stop, URDF/MJCF/USD/mesh import, `.gstudio` save/load, export to Python, console, attach mode, MCP, extension SDK (`stable` subset), `new-extension` / `new-distribution` templates, docs site, 3 sample projects | A new user goes from `pip install` to a playing robot in < 5 min. A team ships a branded distribution with one custom panel in < 1 day using only the docs |
+| **P2: Robotics, v0.2** | Robot/joint inspector, IK poser, gain tuner, assembler, validator, plots, physics inspector, behaviors, recording + timeline | Tune a new arm and record and replay a pick-and-place with no code |
+| **P3: Multiphysics, v0.3** | Solver and material panels, emitters, coupling, particle LOD | A robot-pours-liquid scene authored entirely in the UI |
+| **P4: Sensors & rendering, v0.4** | Sensor authoring/viz, calibration, Nyx/Luisa viewport, AOVs, 3DGS | Sensor rig with live plots, plus a photoreal render of the same view |
+| **P5: Data, v0.5** | SDG API + panel, randomizers, annotators, writers incl. LeRobot | 100k labeled frames from a randomized scene in one job |
+| **P6: Learning & teleop, v0.6** | Train tab, policy playback, ONNX, gradient SysID, trajectory optimization, WebXR + leader-arm teleop | Teleop → dataset → train → playback inside Studio |
+| **P7: Integrations, v0.7** | ROS 2, ros2_control, MoveIt 2 / Nav2, ZeroMQ | MoveIt 2 plans against a Studio-simulated arm |
+| **P8: Ecosystem, v1.0** | Extension registry, asset library + search, node graph, procedural environments, Docker/cloud, Tauri, collaboration | Third-party extensions and at least one external distribution exist. Parity table all ✅ |
 
 ---
 
-## 7. Phase 0 spikes (verify before building)
+## 8. Open-source project setup
+
+| Item | Decision |
+|---|---|
+| License | **Apache-2.0** (done; matches genesis-world). Add a `NOTICE` file once third-party code is vendored |
+| Contributions | DCO sign-off (`git commit -s`), no CLA. Lowest friction for companies |
+| Governance | Maintainer-led at first. `GOVERNANCE.md` with a path to a maintainers group once there are regular outside contributors |
+| Change process | Lightweight RFCs (`rfcs/`) for anything touching the `stable` SDK or the file format |
+| Versioning | SemVer. The `stable` SDK has a deprecation window of ≥ 2 minor releases. A compatibility matrix against genesis-world versions |
+| Repo docs | README, CONTRIBUTING, CODE_OF_CONDUCT (Contributor Covenant), SECURITY, issue/PR templates, AGENTS.md / CLAUDE.md (as genesis-world does) |
+| CI | GitHub Actions: lint, type-check, unit tests, headless golden-stage tests on CPU backend; GPU tests on a self-hosted runner later; nightly against genesis-world main |
+| Releases | Tag-driven PyPI + npm publish; changelog via release notes |
+| Community | GitHub Discussions + Discord; `good first issue` / `track:<name>` labels for Open tracks |
+| Telemetry | **None by default.** Matches the transparency principle |
+
+---
+
+## 9. Launch and marketing
+
+**Tagline:** *The open-source studio for Genesis World. Start here to build your own Isaac Sim alternative.*
+
+**Messaging pillars**
+1. **An entrypoint into simulation.** GUI first, Python always ("every click is a line of Python").
+2. **A foundation for your own product.** Extension SDK + distributions, Apache-2.0.
+3. **What Isaac Sim can't do.** Multiphysics, differentiable tools, batched envs, runs on a Mac and over SSH.
+4. **An honest roadmap.** The public parity matrix shows exactly what's done and what's open to contribute.
+
+**Launch assets (ready by v0.1)**
+- 60-second demo video: import robot → play → tune → export Python.
+- GIFs for the README. Three sample projects. "Build your own sim distribution in 10 minutes" tutorial.
+- A "Genesis Studio vs. Isaac Sim" page generated from the parity matrix, with ✅ / 🚧 / open status. Honest, including where Isaac is ahead.
+- Benchmarks only where we've measured them ourselves. Genesis's upstream speed claims are cited as theirs.
+
+**Channels:** genesis-world GitHub Discussions and Discord, X, Show HN, r/robotics, LinkedIn, ROS Discourse (when the ROS 2 track lands), workshop demos at CoRL / ICRA / RSS.
+
+**Success metrics:** GitHub stars, PyPI downloads, extensions published, external distributions, outside contributors per month, Open tracks claimed.
+
+**Trademark hygiene:** Refer to Isaac Sim by name only to describe compatibility or comparison ("an open-source alternative to NVIDIA Isaac Sim"). No NVIDIA logos. A README disclaimer says Genesis Studio is an independent project, not affiliated with or endorsed by NVIDIA or Genesis AI (update this if upstream endorses it).
+
+---
+
+## 10. Phase 0 spikes
 
 | # | Question | Why it matters |
 |---|---|---|
-| S1 | Are `gs.options` / morph / material classes introspectable (pydantic-style fields, types, defaults, docs)? | Drives the schema-generated inspector, the biggest leverage point |
-| S2 | What exactly does `gs.InteractiveScene` support (add/remove without full rebuild)? | Determines edit-while-playing scope, and how close upstream is to an editor |
-| S3 | Warm and cold `scene.build()` latency with fastcache (Franka + 10 objects; 4096 envs; MPM scene) | Edit→Play loop budget |
-| S4 | Which properties are settable post-build (pose, DOF state, kp/kv, friction, mass, gravity, materials)? | Live-edit vs ⟳-rebuild badges |
-| S5 | Cheapest way to pull per-frame link poses and particle positions to host without a sync stall | Viewport streaming design |
-| S6 | Nyx / Luisa / Madrona availability by platform (CUDA, ROCm, Metal) | Render-viewport promises per OS |
-| S7 | Is `.gscene` (`scene.export`) stable and complete enough to be an interchange format? | Project-file interop |
-| S8 | Can the viewer-plugin / step hooks support attach mode without the native viewer window? | Attach mode feasibility |
-| S9 | Is the `gs` CLI extensible via entry points (for `gs studio`)? | Ergonomics, and upstream relationship |
+| S1 | Are `gs.options` / morph / material classes introspectable (fields, types, defaults, docs)? | Schema-generated inspector |
+| S2 | What does `gs.InteractiveScene` support (add/remove without full rebuild)? | Edit-while-playing scope, and possible upstream collaboration |
+| S3 | Warm and cold `scene.build()` latency with fastcache (Franka + 10 objects; 4096 envs; MPM) | Edit→Play budget |
+| S4 | Which properties are settable post-build? | Live vs. ⟳-rebuild |
+| S5 | Cheapest per-frame host transfer of link poses and particles | Viewport streaming |
+| S6 | Nyx / Luisa / Madrona availability by platform (CUDA, ROCm, Metal) | Per-OS promises |
+| S7 | Is `.gscene` stable enough to be an interchange format? | File interop |
+| S8 | Can step or plugin hooks support attach mode without the native viewer? | Attach mode |
+| S9 | Is the `gs` CLI extensible (for `gs studio`)? | Ergonomics, and an upstream PR candidate |
 
 ---
 
-## 8. Repo layout (proposed)
+## 11. Repo layout (proposed)
 
 ```
 genesis-studio/
   python/genesis_studio/
     core/          # stage, commands, session, schema introspection
-    gsapi/         # sole adapter over genesis-world (version-pinned)
-    server/        # transport, RPC, state streaming, WebRTC
+    gsapi/         # sole adapter over genesis-world
+    server/        # transport, RPC, streaming, WebRTC
+    sdk/           # stable Python extension API
     mcp/           # MCP server
-    ext/           # first-party extensions: robotics/, physics/, sensors/, synth/, learn/, teleop/, ros2/
+    ext/           # reference extensions: robotics/, physics/, sensors/, synth/, learn/, teleop/
     attach.py
-  web/             # React client (pnpm workspace)
-    shell/ viewport/ panels/ sdk/   # sdk = extension panel API
+  web/             # pnpm workspace
+    shell/ viewport/ panels/
+    sdk/           # @genesis-studio/sdk (published to npm)
+  templates/       # new-extension, new-distribution, new-project
+  docs/            # MkDocs site
+  rfcs/
   skills/          # Claude Code skills
-  examples/        # .gstudio sample projects
-  tests/           # unit + golden-scene tests against pinned and nightly genesis-world
+  examples/        # sample .gstudio projects
+  tests/
 ```
 
 ---
 
-## 9. Risks
+## 12. Risks
 
 | Risk | Mitigation |
 |---|---|
-| **Genesis AI builds its own studio** (well-funded; `InteractiveScene` hints) | Contact the maintainers early. Stay Apache-2.0 and thin. Design `gsapi` hooks as upstreamable PRs. Be the project they'd rather adopt than duplicate |
-| **Upstream API churn** (releases every 1–3 weeks) | All Genesis access goes through `gsapi/`. Pin a compatible range. Nightly CI against genesis-world main. Golden-scene tests |
-| **Scope**: Isaac Sim has a large team behind it | Phase by researcher value. Every feature is an extension. Parity is the v1.0 target, not the v0.1 target |
-| **Particle bandwidth** (millions of MPM/SPH particles) | Server-side decimation/LOD, quantized buffers, fall back to the server-rendered stream |
-| **Build latency** kills the edit/play loop | Build cache keyed by document hash, fastcache, maximize live setters (S3/S4) |
-| **Naming / trademark**: "Genesis" is Genesis AI's brand | Ask the maintainers before publishing under this name, and keep a fallback name ready |
+| **Upstream API churn** (genesis-world releases every 1–3 weeks) | All access goes through `gsapi/`. A pinned compatible range. Nightly CI against main. Golden-stage tests |
+| **SDK churn breaks downstream teams** | Stability tiers, RFCs for `stable` changes, deprecation windows, distribution template pins core |
+| **Scope**: Isaac Sim has a large team behind it | Core stays small. Parity lives in extension tracks with clear owners. v1.0 is the parity target, not v0.1 |
+| **Adoption**: teams try it once and leave | Polished P1 onboarding (< 5 min to a playing robot), sample projects, distribution tutorial, fast issue response |
+| **Maintainer bandwidth** | Open tracks with specs and scaffolds. Recruit track owners from early adopter teams. Automate CI and releases |
+| **Particle bandwidth** | Server-side decimation/LOD, quantized buffers, fall back to the server-rendered stream |
+| **Build latency** hurts the edit/play loop | Build cache, fastcache, maximize live setters |
 
 ---
 
-## 10. Immediate next steps
+## 13. Immediate next steps
 
-1. Run the P0 spikes S1–S9 against genesis-world v1.5.x (needs a CUDA Linux box for S6, plus local macOS/Metal).
-2. Open a GitHub Discussion on genesis-world introducing the project and asking about `InteractiveScene` and plugin hooks.
-3. Scaffold the repo (§8) with the P0 prototype: a WS server streaming Franka link poses into a three.js viewport.
+1. Run P0 spikes S1–S9 against genesis-world v1.5.x (a CUDA Linux box for S6, plus local macOS/Metal).
+2. Add repo docs: README (done), CONTRIBUTING with DCO, CODE_OF_CONDUCT, SECURITY, issue templates.
+3. Scaffold the §11 layout with the P0 prototype (WS server streaming Franka link poses into a three.js viewport).
+4. Open a GitHub Discussion on genesis-world introducing the project and inviting the maintainers to collaborate on `InteractiveScene` and plugin hooks.
+5. Create the GitHub repo and publish (when ready).
