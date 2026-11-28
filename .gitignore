@@ -6,3 +6,9 @@ node_modules/
 dist/
 build/
 *.egg-info/
+python/genesis_studio/web_dist/
+web/dist/
+*.gstudio/
+!examples/*.gstudio/
+.pytest_cache/
+.ruff_cache/

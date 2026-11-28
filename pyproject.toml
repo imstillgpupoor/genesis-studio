@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "genesis-studio"
+version = "0.1.0.dev0"
+description = "Open-source studio and scene editor for Genesis World"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+  "genesis-world>=1.5,<1.6",
+  "aiohttp>=3.9",
+  "numpy",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+gs-studio = "genesis_studio.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["python/genesis_studio"]
+# The built web client is gitignored but must ship inside the wheel.
+artifacts = ["python/genesis_studio/web_dist/**"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"

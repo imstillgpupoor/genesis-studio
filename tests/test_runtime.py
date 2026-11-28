@@ -1,0 +1,139 @@
+"""Runtime tests build real Genesis scenes on the CPU backend (first run compiles kernels; later runs are cached)."""
+
+import numpy as np
+import pytest
+
+from genesis_studio.core import codegen
+from genesis_studio.core.commands import CommandBus, command_from_json
+from genesis_studio.core.stage import default_stage
+from genesis_studio.gsapi.runtime import diff_stages
+
+BOX = {"type": "morphs.Box", "params": {"size": [0.05, 0.05, 0.05], "pos": [0.5, 0.0, 0.025]}}
+
+
+def link_pos(runtime, name):
+    def get():
+        e = runtime._entity(name)
+        return e.get_pos().cpu().numpy().copy()
+
+    return runtime.call(get)
+
+
+@pytest.fixture
+def bus(runtime):
+    bus = CommandBus(default_stage())
+    bus.execute(command_from_json("add_entity", {"morph": BOX, "name": "box"}))
+    runtime.call(runtime._sync, bus.stage.clone())
+    return bus
+
+
+def test_diff_classifies_live_and_structural(gs_ready):
+    bus = CommandBus(default_stage())
+    bus.execute(command_from_json("add_entity", {"morph": BOX, "name": "box"}))
+    a = bus.stage.clone()
+    box_id = bus.stage.entities[-1].id
+    bus.execute(command_from_json("set_transform", {"id": box_id, "pos": [0, 1, 0], "quat": [1, 0, 0, 0]}))
+    d = diff_stages(a, bus.stage)
+    assert not d.structural and d.live[0][1] == {"morph.pos", "morph.quat"}
+    bus.execute(command_from_json("set_param", {"target": f"{box_id}/morph", "key": "size", "value": [0.1, 0.1, 0.1]}))
+    assert diff_stages(a, bus.stage).structural
+
+
+def test_live_transform_does_not_rebuild(runtime, bus):
+    gen = runtime.generation
+    box_id = bus.stage.entities[-1].id
+    bus.execute(command_from_json("set_transform", {"id": box_id, "pos": [0.2, 0.3, 0.1], "quat": [1, 0, 0, 0]}))
+    result = runtime.call(runtime._sync, bus.stage.clone())
+    assert result["rebuilt"] is False
+    assert runtime.generation == gen
+    np.testing.assert_allclose(link_pos(runtime, "box"), [0.2, 0.3, 0.1], atol=1e-5)
+
+
+def test_structural_edit_rebuilds_in_place(runtime, bus):
+    gen = runtime.generation
+    scene_obj = runtime.scene
+    box_id = bus.stage.entities[-1].id
+    bus.execute(command_from_json("set_param", {"target": f"{box_id}/morph", "key": "size", "value": [0.1, 0.1, 0.1]}))
+    result = runtime.call(runtime._sync, bus.stage.clone())
+    assert result["rebuilt"] is True
+    assert runtime.generation == gen + 1
+    assert runtime.scene is scene_obj  # InteractiveScene rebuilds the same object
+
+
+def wait_for_steps(runtime, n, timeout=120.0):
+    """Play until at least n steps ran. The first steps of a session may compile kernels, so don't use wall time."""
+    import time
+
+    deadline = time.monotonic() + timeout
+    while runtime.step_count < n:
+        assert time.monotonic() < deadline, f"only {runtime.step_count} steps in {timeout}s"
+        time.sleep(0.02)
+
+
+def test_play_then_stop_restores_initial_state(runtime, bus):
+    box_id = bus.stage.entities[-1].id
+    # Lift the box so it falls while playing.
+    bus.execute(command_from_json("set_transform", {"id": box_id, "pos": [0.5, 0.0, 0.5], "quat": [1, 0, 0, 0]}))
+    runtime.call(runtime._sync, bus.stage.clone())
+    runtime.call(runtime._control, "play")
+    wait_for_steps(runtime, 30)
+    runtime.call(runtime._control, "pause")
+    fallen = link_pos(runtime, "box")
+    assert fallen[2] < 0.45, (fallen, runtime.step_count)
+    runtime.call(runtime._control, "stop")
+    np.testing.assert_allclose(link_pos(runtime, "box"), [0.5, 0.0, 0.5], atol=1e-5)
+    assert runtime.mode == "edit" and runtime.step_count == 0
+
+
+def test_live_edit_during_play_survives_stop(runtime, bus):
+    box_id = bus.stage.entities[-1].id
+    runtime.call(runtime._control, "play")
+    bus.execute(command_from_json("set_transform", {"id": box_id, "pos": [-0.4, 0.2, 0.3], "quat": [1, 0, 0, 0]}))
+    runtime.call(runtime._sync, bus.stage.clone())
+    runtime.call(runtime._control, "stop")
+    np.testing.assert_allclose(link_pos(runtime, "box"), [-0.4, 0.2, 0.3], atol=1e-5)
+
+
+def test_structural_edit_while_playing_stops_and_rebuilds(runtime, bus):
+    runtime.call(runtime._control, "play")
+    bus.execute(command_from_json("add_entity", {"morph": BOX, "name": "box"}))
+    result = runtime.call(runtime._sync, bus.stage.clone())
+    assert result["rebuilt"] and runtime.mode == "edit"
+    assert [e.name for e in runtime.scene.entities] == ["ground", "box", "box_1"]
+
+
+def test_failed_build_recovers_previous_scene(runtime, bus):
+    good_names = [e.name for e in runtime.scene.entities]
+    bad = bus.stage.clone()
+    from genesis_studio.core.stage import EntityNode, OptionRef
+
+    bad.entities.append(EntityNode(name="broken", morph=OptionRef(type="morphs.Mesh", params={"file": "nope/missing.obj"})))
+    with pytest.raises(Exception):
+        runtime.call(runtime._sync, bad)
+    assert [e.name for e in runtime.scene.entities] == good_names
+    assert runtime.call(runtime._sync, bus.stage.clone())["rebuilt"] is False
+
+
+def test_exported_script_rebuilds_same_scene(runtime, bus):
+    code = codegen.export_script(bus.stage)
+    ns: dict = {}
+    exec(compile(code, "exported.py", "exec"), ns)
+
+    def build_and_compare():
+        scene = ns["build_scene"](show_viewer=False)
+        try:
+            return [(e.name, e.get_pos().cpu().numpy().round(5).tolist()) for e in scene.entities]
+        finally:
+            scene.destroy()
+
+    exported = runtime.call(build_and_compare)
+    studio = runtime.call(lambda: [(e.name, e.get_pos().cpu().numpy().round(5).tolist()) for e in runtime.scene.entities])
+    assert exported == studio
+
+
+def test_geometry_header_maps_links_to_nodes(runtime, bus):
+    header, blob = runtime.geometry_message
+    box_id = bus.stage.entities[-1].id
+    box_links = [lk for lk in header["links"] if lk["nodeId"] == box_id]
+    assert len(box_links) == 1 and box_links[0]["isBase"]
+    assert len(blob) == 8 + header["vertexBytes"] + header["indexBytes"]
