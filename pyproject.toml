@@ -32,7 +32,7 @@ dependencies = [
 mcp = ["mcp>=2.3,<3"]
 usd = ["genesis-world[usd]"]
 docs = ["mkdocs-material>=9.5,<10"]
-dev = ["pytest>=8", "ruff>=0.6", "mcp>=2.3,<3", "genesis-world[usd]", "mkdocs-material>=9.5,<10"]
+dev = ["pytest>=8", "pytest-timeout>=2.3", "ruff>=0.6", "mcp>=2.3,<3", "genesis-world[usd]", "mkdocs-material>=9.5,<10"]
 
 [project.scripts]
 gs-studio = "genesis_studio.cli:main"

@@ -27,6 +27,7 @@ jobs:
   python:
     needs: web
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -39,7 +40,8 @@ jobs:
       - run: uv pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: uv pip install -e ".[dev]"
       - run: .venv/bin/ruff check python tests examples
-      - run: .venv/bin/python -m pytest
+      # The first run compiles Genesis kernels (slow on CPU); a hung test fails with its stack instead of stalling.
+      - run: .venv/bin/python -m pytest -v --durations=15 --timeout=900
       - run: .venv/bin/mkdocs build
       - run: uv build -o dist
       - name: Wheel ships the web client, templates and reference panels
