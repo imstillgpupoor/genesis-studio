@@ -1,0 +1,20 @@
+name: Feature or parity request
+description: Propose a feature, or claim an Open track from the Isaac Sim parity matrix
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: Could this be an extension rather than a core change? Does it touch the stable SDK (needs an RFC)?
+  - type: input
+    id: parity
+    attributes:
+      label: Isaac Sim parity row (if any)
+      description: e.g. "Robot setup / Gain Tuner"

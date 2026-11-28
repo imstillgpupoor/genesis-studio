@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: npm run build # type check + bundle into python/genesis_studio/web_dist
+        working-directory: web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web_dist
+          path: python/genesis_studio/web_dist
+
+  python:
+    needs: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: web_dist
+          path: python/genesis_studio/web_dist
+      - run: uv venv -p 3.12 .venv && uv pip install -e ".[dev]"
+      - run: .venv/bin/ruff check python tests examples
+      - run: .venv/bin/python -m pytest
+      - run: .venv/bin/mkdocs build
+      - run: uv build -o dist
+      - name: Wheel ships the web client, templates and reference panels
+        run: |
+          python - <<'PY'
+          import glob, zipfile
+          names = zipfile.ZipFile(glob.glob("dist/*.whl")[0]).namelist()
+          for needed in ("genesis_studio/web_dist/index.html",
+                         "genesis_studio/templates/extension/src/__PACKAGE__/panel.js",
+                         "genesis_studio/ext/scene_stats/panel.js",
+                         "genesis_studio/sdk/web-api.d.ts"):
+              assert needed in names, needed
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist

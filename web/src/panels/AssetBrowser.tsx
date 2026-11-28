@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ImportDialog, type ImportRequest } from "./ImportDialog";
 import { net } from "../net";
 import { actions, useStudio } from "../store";
 
@@ -23,6 +24,7 @@ export function AssetBrowser() {
   const [files, setFiles] = useState<string[]>([]);
   const [projectFiles, setProjectFiles] = useState<string[]>([]);
   const [filter, setFilter] = useState("");
+  const [importing, setImporting] = useState<ImportRequest | null>(null);
   useEffect(() => {
     if (!connected) return;
     net
@@ -52,12 +54,13 @@ export function AssetBrowser() {
       <div className="files">
         {shown.map((p) => (
           <div key={p} className="row file" title={`Add ${p}`}
-            onClick={() => actions.add({ type: morphForFile(p)!, params: { file: p } },
-              p.split("/").slice(-1)[0].replace(/\.[^.]+$/, ""))}>
+            onClick={() => setImporting({ file: p, morph: morphForFile(p)!,
+              name: p.split("/").slice(-1)[0].replace(/\.[^.]+$/, "") })}>
             <span className="ext">{p.split(".").pop()}</span> {p}
           </div>
         ))}
       </div>
+      {importing && <ImportDialog request={importing} onClose={() => setImporting(null)} />}
     </div>
   );
 }

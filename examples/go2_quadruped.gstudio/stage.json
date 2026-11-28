@@ -1,0 +1,16 @@
+{
+  "format_version": 1,
+  "settings": {
+    "sim": {"type": "options.SimOptions", "params": {"dt": 0.005, "substeps": 1}}
+  },
+  "entities": [
+    {"id": "ground01", "name": "ground", "morph": {"type": "morphs.Plane", "params": {}}, "material": null, "surface": null},
+    {"id": "go2robot", "name": "go2",
+     "morph": {"type": "morphs.URDF", "params": {"file": "urdf/go2/urdf/go2.urdf", "pos": [0.0, 0.0, 0.42]}},
+     "material": null, "surface": null},
+    {"id": "step0001", "name": "step",
+     "morph": {"type": "morphs.Box", "params": {"size": [0.4, 1.0, 0.06], "pos": [0.8, 0.0, 0.03], "fixed": true}},
+     "material": {"type": "materials.Rigid", "params": {"friction": 1.2}},
+     "surface": {"type": "surfaces.Default", "params": {"color": [0.55, 0.57, 0.6]}}}
+  ]
+}

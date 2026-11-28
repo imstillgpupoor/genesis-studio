@@ -98,10 +98,6 @@ export function ExtPanel({ ext, panel }: { ext: string; panel: ExtPanelInfo }) {
   );
 }
 
-export function panelsAt(extensions: ExtManifest[], location: ExtPanelInfo["location"]) {
-  return extensions.flatMap((e) => e.panels.filter((p) => p.location === location).map((p) => ({ ext: e.id, panel: p })));
-}
-
 export function applyBranding(b: Branding | null) {
   if (!b) return;
   document.title = b.name;

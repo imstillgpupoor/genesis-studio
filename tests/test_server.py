@@ -57,8 +57,11 @@ def test_websocket_roundtrip(runtime, tmp_path):
             # hello, stage, status, geometry header + blob
             first = [strict_loads((await ws.receive()).data) for _ in range(4)]
             assert [m["type"] for m in first] == ["hello", "stage", "status", "geometry"]
-            blob = (await ws.receive()).data
-            assert struct.unpack("<I", blob[:4])[0] == 1
+            geom = first[3]
+            resp = await http.get(geom["url"], headers={"Accept-Encoding": "gzip"})
+            assert resp.status == 200 and resp.headers.get("Content-Encoding") == "gzip"
+            assert len(await resp.read()) == geom["bytes"]
+            assert (await http.get("/geometry/999.bin")).status == 404
 
             r = await c.request("command", name="add_entity", args={"morph": BOX, "name": "box"})
             assert r["ok"] and r["result"]["rebuilt"]

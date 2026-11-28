@@ -31,6 +31,10 @@ What works today:
 - Play, pause, step, and stop (`Space`, `Esc`). Stop returns to the authored state. Undo/redo with `⌘Z`/`⇧⌘Z`.
 - Save to a `.gstudio` folder, or **Export .py** for a standalone Genesis script that rebuilds the same scene.
 - Load USD stages (`scene.add_stage`), from Genesis assets or the project's own `assets/` folder (see `examples/usd_crates.gstudio`).
+- Arrange the workspace: every panel is dockable (drag tabs to split or regroup), and the layout is remembered.
+- Import options (fixed base, scale, convexify…) come from each format's Genesis schema.
+
+Full docs: `.venv/bin/mkdocs serve`, then open http://127.0.0.1:8000 (sources in `docs/`).
 
 ### Attach to your own script
 
@@ -86,7 +90,7 @@ The roadmap follows NVIDIA Isaac Sim's feature set area by area. See the [parity
 
 ## Contributing
 
-The project is just starting, and early design feedback is the most useful contribution right now: open an issue or discussion about [PLAN.md](PLAN.md). Contribution guidelines (DCO sign-off, no CLA) are coming.
+See [CONTRIBUTING.md](CONTRIBUTING.md) (DCO sign-off, no CLA), the [Code of Conduct](CODE_OF_CONDUCT.md) and [SECURITY.md](SECURITY.md). Open tracks in the [parity matrix](PLAN.md#5-parity-matrix-isaac-sim-62--genesis-studio) are good places to start.
 
 ## License
 

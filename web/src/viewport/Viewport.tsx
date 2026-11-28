@@ -4,7 +4,6 @@ import { actions, useStudio } from "../store";
 import type { GeometryHeader } from "../types";
 import { ViewportEngine } from "./engine";
 
-const GEOMETRY_TAG = 1;
 const POSE_TAG = 2;
 
 export let engine: ViewportEngine | null = null;
@@ -25,18 +24,29 @@ export function Viewport() {
       onCommitTransform: (id, pos, quat) => void actions.setTransform(id, pos, quat),
     });
     engine = e;
-    let pendingHeader: GeometryHeader | null = useStudio.getState().geometry;
+    // Geometry arrives as a header over the socket; the quantized mesh blob is fetched over HTTP (gzip, cached).
+    let wanted = -1;
+    const load = (header: GeometryHeader | null) => {
+      if (!header) return;
+      wanted = header.generation;
+      fetch(header.url)
+        .then((r) => {
+          if (!r.ok) throw new Error(`${header.url}: ${r.status}`);
+          return r.arrayBuffer();
+        })
+        .then((buf) => {
+          if (header.generation !== wanted) return; // a newer rebuild superseded this one
+          e.setGeometry(header, buf);
+          e.setSelection(useStudio.getState().selection);
+        })
+        .catch((err) => useStudio.getState().log(`geometry: ${err.message}`, "error"));
+    };
+    load(useStudio.getState().geometry);
     const unsub = useStudio.subscribe((s, prev) => {
-      if (s.geometry !== prev.geometry) pendingHeader = s.geometry;
+      if (s.geometry !== prev.geometry) load(s.geometry);
     });
     net.onBinary = (buf) => {
-      const tag = new DataView(buf).getUint32(0, true);
-      if (tag === GEOMETRY_TAG && pendingHeader && new DataView(buf).getUint32(4, true) === pendingHeader.generation) {
-        e.setGeometry(pendingHeader, buf);
-        e.setSelection(useStudio.getState().selection);
-      } else if (tag === POSE_TAG) {
-        e.applyPoses(buf);
-      }
+      if (new DataView(buf).getUint32(0, true) === POSE_TAG) e.applyPoses(buf);
     };
     const timer = setInterval(() => {
       setFps(e.framesReceived);

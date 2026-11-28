@@ -107,27 +107,44 @@ export class ViewportEngine {
   }
 
   // ---------------------------------------------------------------- geometry & poses
+  private sharedGeometries: THREE.BufferGeometry[] = [];
+
   private clearGeometry() {
     for (const g of this.links) {
       if (!g) continue;
       g.traverse((o) => {
-        if (o instanceof THREE.Mesh) {
-          o.geometry.dispose();
-          (o.material as THREE.Material).dispose();
-        }
+        if (o instanceof THREE.Mesh) (o.material as THREE.Material).dispose();
       });
       this.scene.remove(g);
     }
+    for (const geo of this.sharedGeometries) geo.dispose();
+    this.sharedGeometries = [];
     this.links = [];
     this.pickable = [];
     this.baseLinkOf.clear();
   }
 
+  /** Decode the quantized mesh blob (see gsapi/geometry.py). Deduplicated meshes share one BufferGeometry. */
   setGeometry(header: GeometryHeader, blob: ArrayBuffer) {
     this.clearGeometry();
     this.generation = header.generation;
-    const V = new Float32Array(blob, 8, header.vertexBytes / 4);
-    const I = new Uint32Array(blob, 8 + header.vertexBytes, header.indexBytes / 4);
+    const geometries = header.meshes.map((m) => {
+      const q = new Uint16Array(blob, m.positions, m.vCount * 3);
+      const pos = new Float32Array(m.vCount * 3);
+      for (let i = 0; i < pos.length; i++) {
+        const axis = i % 3;
+        pos[i] = m.min[axis] + (q[i] / 65535) * m.extent[axis];
+      }
+      const idx = m.indexType === 16
+        ? new Uint16Array(blob.slice(m.indices, m.indices + m.iCount * 2))
+        : new Uint32Array(blob.slice(m.indices, m.indices + m.iCount * 4));
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      g.setIndex(new THREE.BufferAttribute(idx, 1));
+      g.computeVertexNormals();
+      return g;
+    });
+    this.sharedGeometries = geometries;
     const entityColor = new Map<string, number>();
     for (const L of header.links) {
       if (!entityColor.has(L.entity)) entityColor.set(L.entity, PALETTE[entityColor.size % PALETTE.length]);
@@ -135,10 +152,6 @@ export class ViewportEngine {
       group.userData = { link: L };
       const isGround = L.morph === "morphs.Plane";
       for (const m of L.meshes) {
-        const g = new THREE.BufferGeometry();
-        g.setAttribute("position", new THREE.BufferAttribute(V.slice(m.vOffset * 3, (m.vOffset + m.vCount) * 3), 3));
-        g.setIndex(new THREE.BufferAttribute(I.slice(m.iOffset, m.iOffset + m.iCount), 1));
-        g.computeVertexNormals();
         const color = isGround
           ? new THREE.Color(0x14171d)
           : m.color
@@ -150,7 +163,7 @@ export class ViewportEngine {
           mat.opacity = 0.55;
           mat.depthWrite = false;
         }
-        const mesh = new THREE.Mesh(g, mat);
+        const mesh = new THREE.Mesh(geometries[m.mesh], mat);
         mesh.userData = { link: L, ground: isGround };
         group.add(mesh);
         if (!isGround) this.pickable.push(mesh);

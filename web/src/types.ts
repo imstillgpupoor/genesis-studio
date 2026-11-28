@@ -38,12 +38,20 @@ export interface RuntimeStatus {
   backend: string;
 }
 
-export interface MeshRange {
-  vOffset: number;
-  vCount: number;
-  iOffset: number;
-  iCount: number;
+export interface LinkMesh {
+  mesh: number; // index into GeometryHeader.meshes
   color: [number, number, number] | null;
+}
+
+/** A unique mesh in the geometry blob: uint16 positions quantized inside [min, min + extent]. */
+export interface MeshInfo {
+  vCount: number;
+  iCount: number;
+  min: [number, number, number];
+  extent: [number, number, number];
+  positions: number; // byte offset
+  indices: number; // byte offset
+  indexType: 16 | 32;
 }
 
 export interface LinkInfo {
@@ -53,7 +61,7 @@ export interface LinkInfo {
   nodeId: string | null;
   morph: string | null;
   isBase: boolean;
-  meshes: MeshRange[];
+  meshes: LinkMesh[];
 }
 
 export interface GeometryHeader {
@@ -61,8 +69,9 @@ export interface GeometryHeader {
   generation: number;
   nLinks: number;
   links: LinkInfo[];
-  vertexBytes: number;
-  indexBytes: number;
+  meshes: MeshInfo[];
+  bytes: number;
+  url: string;
 }
 
 // JSON Schema subset produced by pydantic

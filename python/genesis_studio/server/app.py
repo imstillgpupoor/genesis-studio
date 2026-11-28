@@ -138,9 +138,8 @@ class StudioSession:
         if kind == "poses":
             self._broadcast_bytes(payload)
         elif kind == "geometry":
-            header, blob = payload
+            header, _blob = payload  # clients fetch the blob from header["url"] (gzip over HTTP)
             self._broadcast_json(header)
-            self._broadcast_bytes(blob)
         elif kind == "status":
             self._broadcast_json({"type": "status", **payload})
             self._notify("status", payload)
@@ -202,7 +201,6 @@ class StudioSession:
         geom = self.runtime.geometry_message
         if geom is not None:
             client.send(dumps(geom[0]))
-            client.send(geom[1])
 
     # ------------------------------------------------------------------ inbound ops
     async def handle(self, msg: dict[str, Any]) -> Any:
@@ -397,6 +395,18 @@ async def extension_file(request: web.Request) -> web.StreamResponse:
     raise web.HTTPNotFound()
 
 
+async def geometry_blob(request: web.Request) -> web.StreamResponse:
+    """The mesh blob for one scene generation. Immutable, so browsers can cache it; gzip roughly halves it again."""
+    session: StudioSession = request.app[SESSION]
+    geom = session.runtime.geometry_message
+    if geom is None or str(geom[0]["generation"]) != request.match_info["gen"]:
+        raise web.HTTPNotFound()
+    resp = web.Response(body=geom[1], content_type="application/octet-stream",
+                        headers={"Cache-Control": "public, max-age=31536000, immutable"})
+    resp.enable_compression()
+    return resp
+
+
 async def branding_logo(request: web.Request) -> web.StreamResponse:
     d = request.app[SESSION].distribution
     if d is None or d.logo is None or not Path(d.logo).is_file():
@@ -411,6 +421,7 @@ def make_app(session: StudioSession) -> web.Application:
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/ext/{ext}/{file}", extension_file)
     app.router.add_get("/branding/logo", branding_logo)
+    app.router.add_get("/geometry/{gen}.bin", geometry_blob)
     if (WEB_DIST / "assets").exists():
         app.router.add_static("/assets", WEB_DIST / "assets")
 

@@ -1,0 +1,29 @@
+name: Bug report
+description: Something in Genesis Studio doesn't work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: Steps, or a minimal .gstudio project / script. The console's Python lines help a lot.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: "gs-studio --version, genesis-world version, OS, backend (cpu / cuda / metal), browser"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Server output or console errors
+      render: text

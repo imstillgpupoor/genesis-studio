@@ -6,6 +6,8 @@ import type { JsonSchema, OptionDescription } from "../types";
 interface Props {
   type: string;
   params: Record<string, unknown>;
+  /** Show only these fields, in this order (e.g. import options). */
+  only?: string[];
   liveKeys?: Set<string>;
   onSet: (key: string, value: unknown) => void;
   onUnset: (key: string) => void;
@@ -138,7 +140,7 @@ function TextField({ value, placeholder, onCommit, mono }: {
   );
 }
 
-export function SchemaForm({ type, params, liveKeys, onSet, onUnset }: Props) {
+export function SchemaForm({ type, params, only, liveKeys, onSet, onUnset }: Props) {
   const desc = useStudio((s) => s.schemas[type]);
   const describe = useStudio((s) => s.describe);
   const [filter, setFilter] = useState("");
@@ -147,22 +149,26 @@ export function SchemaForm({ type, params, liveKeys, onSet, onUnset }: Props) {
 
   const rows = useMemo(() => {
     if (!desc || desc === "loading" || !desc.schema) return [];
-    const props = Object.entries((desc as OptionDescription).schema!.properties);
+    const all = (desc as OptionDescription).schema!.properties;
+    if (only) return only.filter((k) => k in all).map((k) => [k, all[k]] as [string, JsonSchema]);
+    const props = Object.entries(all);
     // Explicitly-set fields first, then the rest in schema order.
     return [...props.filter(([k]) => k in params), ...props.filter(([k]) => !(k in params))];
-  }, [desc, params]);
+  }, [desc, params, only]);
 
   if (!desc || desc === "loading") return <div className="muted">Loading {type}…</div>;
   if (!desc.schema) return <div className="muted">{type}: no editable schema yet ({desc.schemaError}).</div>;
   const visible = rows.filter(([k]) => !filter || k.toLowerCase().includes(filter.toLowerCase()));
-  const limited = showAll || filter ? visible : visible.slice(0, Math.max(10, Object.keys(params).length));
+  const limited = showAll || filter || only ? visible : visible.slice(0, Math.max(10, Object.keys(params).length));
   return (
     <div className="schema-form">
       {desc.summary && <div className="summary">{desc.summary}</div>}
-      <input className="filter" placeholder={`Filter ${rows.length} fields…`} value={filter}
-        onChange={(e) => setFilter(e.target.value)} />
+      {!only && (
+        <input className="filter" placeholder={`Filter ${rows.length} fields…`} value={filter}
+          onChange={(e) => setFilter(e.target.value)} />
+      )}
       {limited.map(([key, schema]) => (
-        <Field key={key} name={key} raw={schema} value={params[key]} isSet={key in params}
+        <Field key={key} name={key} raw={schema} value={params[key]} isSet={key in params && params[key] !== undefined}
           doc={desc.fields[key]?.doc ?? ""} live={liveKeys?.has(key) ?? false}
           onSet={(v) => onSet(key, v)} onUnset={() => onUnset(key)} />
       ))}

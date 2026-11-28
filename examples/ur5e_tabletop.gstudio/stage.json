@@ -1,0 +1,23 @@
+{
+  "format_version": 1,
+  "settings": {
+    "sim": {"type": "options.SimOptions", "params": {"dt": 0.01}}
+  },
+  "entities": [
+    {"id": "ground01", "name": "ground", "morph": {"type": "morphs.Plane", "params": {}}, "material": null, "surface": null},
+    {"id": "table001", "name": "table",
+     "morph": {"type": "morphs.Box", "params": {"size": [0.8, 1.2, 0.04], "pos": [0.55, 0.0, 0.38], "fixed": true}},
+     "material": null,
+     "surface": {"type": "surfaces.Default", "params": {"color": [0.42, 0.33, 0.24]}}},
+    {"id": "ur5e0001", "name": "ur5e",
+     "morph": {"type": "morphs.MJCF", "params": {"file": "xml/universal_robots_ur5e/ur5e.xml", "pos": [0.0, 0.0, 0.4]}},
+     "material": null, "surface": null},
+    {"id": "duck0001", "name": "duck",
+     "morph": {"type": "morphs.Mesh", "params": {"file": "meshes/duck.obj", "scale": 0.06, "pos": [0.5, 0.15, 0.45], "euler": [90, 0, 0]}},
+     "material": null, "surface": null},
+    {"id": "cyl00001", "name": "can",
+     "morph": {"type": "morphs.Cylinder", "params": {"radius": 0.03, "height": 0.1, "pos": [0.55, -0.2, 0.46]}},
+     "material": null,
+     "surface": {"type": "surfaces.Default", "params": {"color": [0.85, 0.2, 0.2]}}}
+  ]
+}

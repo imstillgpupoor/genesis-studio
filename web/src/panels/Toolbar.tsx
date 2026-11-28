@@ -1,3 +1,4 @@
+import { resetLayout } from "../DockLayout";
 import { net } from "../net";
 import { actions, useStudio } from "../store";
 
@@ -28,6 +29,7 @@ export function Toolbar() {
       <div className="group">
         <button onClick={actions.save} title="Save (⌘S)">Save</button>
         <button onClick={actions.exportPython} title="Export a standalone Genesis script">Export .py</button>
+        <button onClick={resetLayout} title="Restore the default panel layout">Layout</button>
       </div>
       <div className="group">
         <button disabled={!history.canUndo} onClick={actions.undo} title={`Undo ${history.undoLabel ?? ""} (⌘Z)`}>↶</button>

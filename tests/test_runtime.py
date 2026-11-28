@@ -136,7 +136,40 @@ def test_geometry_header_maps_links_to_nodes(runtime, bus):
     box_id = bus.stage.entities[-1].id
     box_links = [lk for lk in header["links"] if lk["nodeId"] == box_id]
     assert len(box_links) == 1 and box_links[0]["isBase"]
-    assert len(blob) == 8 + header["vertexBytes"] + header["indexBytes"]
+    assert len(blob) == header["bytes"] and header["url"] == f"/geometry/{header['generation']}.bin"
+
+
+def test_geometry_is_quantized_deduped_and_accurate(runtime):
+    import numpy as np
+
+    from genesis_studio.core.stage import EntityNode, OptionRef
+    from genesis_studio.gsapi import geometry
+
+    stage = default_stage()
+    stage.entities.append(EntityNode(name="franka", morph=OptionRef(type="morphs.MJCF", params={
+        "file": "xml/franka_emika_panda/panda.xml"})))
+    for i in range(3):  # three identical cubes share one mesh
+        stage.entities.append(EntityNode(name=f"c{i}", morph=OptionRef(type="morphs.Box", params={
+            "size": [0.05, 0.05, 0.05], "pos": [0.5, 0.1 * i, 0.03]})))
+    runtime.call(runtime._sync, stage)
+    header, blob = runtime.geometry_message
+    cube_meshes = {lk["meshes"][0]["mesh"] for lk in header["links"] if lk["entity"].startswith("c")}
+    assert len(cube_meshes) == 1
+
+    def max_error():
+        err = 0.0
+        for e in runtime.scene.entities:
+            if e.name == "ground":
+                continue  # a 1 km plane quantizes coarsely, and it's flat
+            for link in e.links:
+                info = next(lk for lk in header["links"] if lk["idx"] == link.idx)
+                for vg, m in zip(link.vgeoms, info["meshes"]):
+                    local = geometry.quat_rotate(np.asarray(vg.init_quat), np.asarray(vg.init_vverts, dtype=np.float64))
+                    local = local + np.asarray(vg.init_pos)
+                    err = max(err, float(np.abs(geometry.decode_positions(header, blob, m["mesh"]) - local).max()))
+        return err
+
+    assert runtime.call(max_error) < 1e-4  # well under a tenth of a millimetre
 
 
 def test_rebuild_from_ground_only_scene_sizes_contacts(runtime):

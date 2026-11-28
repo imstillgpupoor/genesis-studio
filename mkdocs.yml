@@ -1,0 +1,39 @@
+site_name: Genesis Studio
+site_description: The open-source studio and scene editor for Genesis World.
+docs_dir: docs
+strict: true
+
+theme:
+  name: material
+  palette:
+    - scheme: slate
+      primary: black
+      accent: blue
+  features:
+    - navigation.sections
+    - content.code.copy
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.superfences
+  - pymdownx.highlight
+
+nav:
+  - Overview: index.md
+  - Getting started: getting-started.md
+  - Using the studio:
+      - The editor: guide/editor.md
+      - Projects and export: guide/projects.md
+      - Attach to a script: guide/attach.md
+      - Agents (MCP): guide/mcp.md
+  - Extending:
+      - Extensions: extending/extensions.md
+      - Web panels: extending/web-panels.md
+      - Distributions: extending/distributions.md
+  - Architecture: architecture.md
+  - Design system: design-system.md
+  - Phase 0 findings: phase0-findings.md
+  - Contributing: contributing.md

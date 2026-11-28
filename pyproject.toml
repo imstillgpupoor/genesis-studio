@@ -8,7 +8,20 @@ version = "0.1.0.dev0"
 description = "Open-source studio and scene editor for Genesis World"
 readme = "README.md"
 license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.15"
+keywords = ["genesis", "genesis-world", "robotics", "simulation", "scene-editor", "physics", "isaac-sim-alternative"]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Intended Audience :: Science/Research",
+  "Intended Audience :: Developers",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Physics",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = [
   "genesis-world>=1.5,<1.6",
   "aiohttp>=3.9",
@@ -18,7 +31,8 @@ dependencies = [
 [project.optional-dependencies]
 mcp = ["mcp>=2.3,<3"]
 usd = ["genesis-world[usd]"]
-dev = ["pytest>=8", "ruff>=0.6", "mcp>=2.3,<3", "genesis-world[usd]"]
+docs = ["mkdocs-material>=9.5,<10"]
+dev = ["pytest>=8", "ruff>=0.6", "mcp>=2.3,<3", "genesis-world[usd]", "mkdocs-material>=9.5,<10"]
 
 [project.scripts]
 gs-studio = "genesis_studio.cli:main"
@@ -30,7 +44,11 @@ scatter = "genesis_studio.ext.scatter:Scatter"
 
 [tool.hatch.build.targets.wheel]
 packages = ["python/genesis_studio"]
-# The built web client is gitignored but must ship inside the wheel.
+# The built web client is gitignored but must ship inside the wheel and sdist (build it first: npm run build).
+artifacts = ["python/genesis_studio/web_dist/**"]
+
+[tool.hatch.build.targets.sdist]
+include = ["python/genesis_studio", "tests", "examples", "README.md", "LICENSE"]
 artifacts = ["python/genesis_studio/web_dist/**"]
 
 [tool.pytest.ini_options]
