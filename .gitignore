@@ -12,3 +12,4 @@ web/dist/
 !examples/*.gstudio/
 .pytest_cache/
 .ruff_cache/
+.serena/
