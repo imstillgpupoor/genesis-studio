@@ -189,7 +189,7 @@ P1 is the public launch. After P2, the remaining phases are parallel tracks: the
 | Phase | Deliverable | Exit criteria |
 |---|---|---|
 | **P0: Spikes** ✅ macOS / ⏳ CUDA | Answers to §10, plus a throwaway WS → three.js Franka pose stream | Architecture confirmed on macOS/Metal. CUDA/Linux numbers still to collect |
-| **P1: Editor core + SDK, v0.1 (public launch)** | Shell, viewport, tree, inspector, gizmos, undo, play/stop, URDF/MJCF/USD/mesh import, `.gstudio` save/load, export to Python, console, attach mode, MCP, extension SDK (`stable` subset), `new-extension` / `new-distribution` templates, docs site, 3 sample projects | A new user goes from `pip install` to a playing robot in < 5 min. A team ships a branded distribution with one custom panel in < 1 day using only the docs |
+| **P1: Editor core + SDK, v0.1 (public launch)** 🚧 M1 done | Shell, viewport, tree, inspector, gizmos, undo, play/stop, URDF/MJCF/USD/mesh import, `.gstudio` save/load, export to Python, console, attach mode, MCP, extension SDK (`stable` subset), `new-extension` / `new-distribution` templates, docs site, 3 sample projects | A new user goes from `pip install` to a playing robot in < 5 min. A team ships a branded distribution with one custom panel in < 1 day using only the docs |
 | **P2: Robotics, v0.2** | Robot/joint inspector, IK poser, gain tuner, assembler, validator, plots, physics inspector, behaviors, recording + timeline | Tune a new arm and record and replay a pick-and-place with no code |
 | **P3: Multiphysics, v0.3** | Solver and material panels, emitters, coupling, particle LOD | A robot-pours-liquid scene authored entirely in the UI |
 | **P4: Sensors & rendering, v0.4** | Sensor authoring/viz, calibration, Nyx/Luisa viewport, AOVs, 3DGS | Sensor rig with live plots, plus a photoreal render of the same view |
@@ -197,6 +197,25 @@ P1 is the public launch. After P2, the remaining phases are parallel tracks: the
 | **P6: Learning & teleop, v0.6** | Train tab, policy playback, ONNX, gradient SysID, trajectory optimization, WebXR + leader-arm teleop | Teleop → dataset → train → playback inside Studio |
 | **P7: Integrations, v0.7** | ROS 2, ros2_control, MoveIt 2 / Nav2, ZeroMQ | MoveIt 2 plans against a Studio-simulated arm |
 | **P8: Ecosystem, v1.0** | Extension registry, asset library + search, node graph, procedural environments, Docker/cloud, Tauri, collaboration | Third-party extensions and at least one external distribution exist. Parity table all ✅ |
+
+### P1 progress
+
+**Milestone 1, the editor core (done 2026-11-27).** It is tested end to end in a browser on macOS/CPU.
+- `core/`: stage document (stores only explicitly-set option params), option registry (pydantic JSON schemas + numpydoc field docs), undoable command bus where each command prints its Genesis Python, `.gstudio` save/load, export to a standalone script.
+- `gsapi/`: a runtime thread that owns Genesis. Live edits use setters (no rebuild). Structural edits rebuild in place through `gs.InteractiveScene`. Play snapshots state, and Stop restores it and re-applies live edits made during play.
+- `server/` + `gs-studio` CLI: WebSocket protocol with an ordered per-client queue, droppable pose frames, and strict browser-safe JSON.
+- `web/`: React + three.js. Stage tree, schema-driven inspector with live/⟳ badges, viewport picking, move/rotate gizmo (drag previews, release commits), asset browser, console, transport, undo/redo, shortcuts.
+- 23 tests (core, runtime, WebSocket end to end), plus 1 example project.
+
+Lessons that changed the code:
+- `InteractiveScene.rebuild` reuses *resolved* scene options, so sizes Genesis auto-derived for the old scene stick. A ground-only first build left `max_contacts=0`. Studio now always passes fresh options (an upstream issue to file).
+- Genesis option schemas contain `inf` defaults. Python's `json` writes `Infinity`, which browsers reject, so the wire encoder is strict.
+
+**Remaining for v0.1:**
+- **M2:** attach mode, MCP server over the command bus, and USD stages (`scene.add_stage`).
+- **M3:** extension SDK (`stable` subset, Python entry points plus web panels) and `new-extension` / `new-distribution` templates.
+- **M4:** dockable layout (dockview), compressed glTF geometry, import options (fixed base, convexify, scale) in an add dialog, 2 more sample projects, docs site, CONTRIBUTING/DCO, PyPI packaging, and CI.
+- **Still to check:** CUDA/Linux runs, and multi-client editing (works by design, but untested).
 
 ---
 

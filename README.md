@@ -2,14 +2,42 @@
 
 **The open-source studio and scene editor for [Genesis World](https://github.com/Genesis-Embodied-AI/genesis-world). Start here to build your own Isaac Sim alternative.**
 
-> **Status: planning.** Nothing is installable yet. The design and roadmap are in [PLAN.md](PLAN.md).
+> **Status: early development (P1, milestone 1).** The editor core works from source: stage tree, inspector, gizmos, undo/redo, play/stop, save, and Python export. It is not on PyPI yet. See [PLAN.md](PLAN.md) for the roadmap.
 
 Genesis World gives you a fast, differentiable, multiphysics simulator with a Python API. Genesis Studio adds the editor that has been missing: import a robot, lay out a scene, press Play, tune it, record it. Every click is also a line of Python you can keep.
 
+## Try it from source
+
+Needs Python 3.12–3.14, Node 20+, and [uv](https://docs.astral.sh/uv/).
+
 ```bash
-pip install genesis-studio   # planned
-gs-studio                    # opens in your browser, local or over SSH
+uv venv -p 3.12 .venv && uv pip install -e ".[dev]"
 ```
+
+```bash
+(cd web && npm install && npm run build)
+```
+
+```bash
+.venv/bin/gs-studio examples/franka_cubes.gstudio
+```
+
+This opens the editor in your browser (add `--no-browser` on a remote machine and forward the port; `--backend gpu` for CUDA/Metal). The first build on a machine compiles Genesis kernels and takes up to a minute; later builds take a couple of seconds.
+
+What works today:
+- Add robots and objects from Genesis's bundled assets (URDF, MJCF, meshes) or primitives.
+- Select in the viewport or tree. Move and rotate with the gizmo (`W`/`E`, `X` for world/local, `F` to focus).
+- Edit any Genesis option in an inspector generated from Genesis's own schemas. Fields marked `live` apply instantly. Others rebuild the scene in about 1–3 s.
+- Play, pause, step, and stop (`Space`, `Esc`). Stop returns to the authored state. Undo/redo with `⌘Z`/`⇧⌘Z`.
+- Save to a `.gstudio` folder, or **Export .py** for a standalone Genesis script that rebuilds the same scene.
+
+### Development
+
+```bash
+.venv/bin/python -m pytest
+```
+
+For hot-reloading UI work, run `.venv/bin/gs-studio --no-browser --port 8765` and `npm run dev` in `web/`, then open http://localhost:5173.
 
 ## What it will be
 
