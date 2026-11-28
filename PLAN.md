@@ -2,7 +2,7 @@
 
 **The open-source studio and scene editor for [Genesis World](https://github.com/Genesis-Embodied-AI/genesis-world), and a starting point for teams building their own alternative to NVIDIA Isaac Sim.**
 
-Licensed Apache-2.0, the same as genesis-world. Status: planning, as of 2026-11-27. Targets genesis-world v1.5.x. Isaac Sim 6.2 is the parity reference.
+Licensed Apache-2.0, the same as genesis-world. Status: Phase 0 done on macOS/Metal (see [docs/phase0-findings.md](docs/phase0-findings.md)); CUDA/Linux spikes pending. Targets genesis-world v1.5.x. Isaac Sim 6.2 is the parity reference.
 
 ---
 
@@ -80,7 +80,7 @@ Genesis's stated philosophy is: *transparent and Pythonic, one scene / one state
 
 ### 4.1 Stage (document model)
 - A tree of typed nodes: `SceneSettings`, `Entity` (morph + material + surface + vis), `Sensor`, `Camera`, `Light`, `Behavior` (Python component), `Group`, `Randomizer`.
-- Node fields are typed by Genesis's own option classes, so the inspector is generated from their schemas and new upstream options appear automatically (verify in spike S1).
+- Node fields are typed by Genesis's own option classes, so the inspector is generated from their schemas and new upstream options appear automatically. **Confirmed in P0:** the classes are pydantic models, and 220 of 225 generate JSON schemas. Field docs come from parsing numpydoc docstrings. Five classes (Hybrid, Terrain, Image/DynamicTexture) need hand-written widgets.
 - On disk: a `my_project.gstudio/` directory containing `stage.json` (diffable), `assets/`, `behaviors/*.py`, and `recordings/*.gstraj`.
 - Interop: `.gscene`, USD, URDF, MJCF, and export to Python.
 
@@ -88,15 +88,16 @@ Genesis's stated philosophy is: *transparent and Pythonic, one scene / one state
 A single abstraction behind undo/redo, the console log, macros, MCP tools, scripting, and later collaboration. Extensions register their own commands, which get all of these for free.
 
 ### 4.3 Session lifecycle
+- **Built on `gs.InteractiveScene`** (P0 S2). Studio does not invent its own runtime controller. `InteractiveScene` already queues pause/step/reset/rebuild from any thread, applies them on the stepping thread, and rebuilds the same `Scene` object in place, reusing resolved descriptions. The simulation steps on its own thread. The server's asyncio thread only queues commands.
 - **Edit:** mutate the document only.
-- **Build:** document → `gs.Scene` → `scene.build(n_envs=…)`, cached by document hash plus Quadrants fastcache.
+- **Build:** document → entity specs → `gs.Scene` → `scene.build(n_envs=…)`, using Quadrants fastcache. Editing requires `performance_mode=False`, and "Play (performance)" is a separate fresh build.
 - **Play/Pause/Step/Stop:** Stop restores the document.
-- **Live edits:** fields with runtime setters apply immediately. Fields that need a rebuild get a ⟳ badge (spike S4).
-- **Budget:** live transform edit < 16 ms. Warm rebuild of Franka + 10 objects < 3 s.
+- **Live edits get three inspector badges** (from P0 S4 timings): **live** (< 10 ms: pose, DOF state, kp/kv, damping, force range, friction, solver params, gravity), **apply-on-release** (70–960 ms: mass, COM, armature, joint limits), and **⟳ rebuild** (morph or asset changes, adding or removing entities).
+- **Budget:** live edit < 16 ms. Warm rebuild < 3 s (measured 1.9–2.8 s). The cold first compile (measured 24–44 s) gets a visible progress state, plus a `gs-studio warmup` command run after install.
 
 ### 4.4 Rendering: two paths
-1. **Interactive viewport (client-rendered):** glTF uploaded once, then per-frame packed `float32` link poses plus decimated particle buffers. Gizmos, selection, and debug draw run client-side. Snappy over SSH.
-2. **Render and sensor views (server-rendered):** Nyx, Luisa, pyrender, or Madrona frames sent as H.264 over WebRTC (JPEG over WS as a fallback). Used for photoreal preview, camera sensors, AOVs, and Gaussian splats.
+1. **Interactive viewport (client-rendered).** Validated by the P0 prototype: 50 Hz at 512 B/frame (~205 kbit/s) for a Franka + 6 cubes. Per-link meshes in link-local coordinates are uploaded once as compressed glTF (meshopt/Draco, deduped; raw was 6.25 MB for one Franka). After that, each frame carries packed `float32` link poses (28 B/link) plus decimated particle buffers. Batched scenes stream **only the selected env(s)** by default (all 1,024 envs = 630 KB/frame). Gizmos, selection, and debug draw run client-side, so it stays snappy over SSH.
+2. **Render and sensor views (server-rendered).** Nyx, Luisa, pyrender, or Madrona frames are sent as H.264 over WebRTC (JPEG over WS as a fallback). Used for photoreal preview, camera sensors, AOVs, and Gaussian splats. **Platform note (P0 S6):** on macOS only the rasterizer is available. Nyx ships Linux x86-64 and Windows wheels, Madrona is Linux x86-64 only, and Luisa isn't pip-installed. Photoreal and batched rendering are Linux/Windows features.
 
 ### 4.5 Extension SDK (the product surface for teams)
 - **Python side:** entry-point group `genesis_studio.extensions`. Extensions contribute commands, services, stage node types, inspector widgets, importers/exporters, sensors, randomizers, writers, menu items, and MCP tools.
@@ -108,7 +109,7 @@ A single abstraction behind undo/redo, the console log, macros, MCP tools, scrip
 `gs-studio new-distribution acme-sim` scaffolds a pip package that pins a core version and declares app name, icon, theme, default layout, bundled extensions, default project template, and menu overrides. The result runs as `acme-sim`. This is the main path for "start here and build your own Isaac Sim alternative."
 
 ### 4.7 Attach mode
-`genesis_studio.attach(scene)` hooks a running script (via viewer-plugin or step hooks; spike S8). The script owns stepping, and Studio is read-mostly with live setters. "Detach to project" snapshots the scene into a `.gstudio` document.
+`genesis_studio.attach(scene)` hooks a running script through `Scene.register_pre_step_callback`, the same mechanism `InteractiveScene` uses, with no native viewer needed. The script owns stepping. The callback applies queued Studio commands and publishes poses, and Studio is read-mostly with live setters. Genesis has no post-step hook, so state is read at the next pre-step (one frame of latency). "Detach to project" snapshots the scene into a `.gstudio` document.
 
 ### 4.8 Agent surface
 An MCP server exposes the command bus plus queries (stage, state, render a view, run N steps, read sensor). Claude Code skills cover common workflows. Isaac Sim shipped this in 6.1–6.2, so it is table stakes.
@@ -187,7 +188,7 @@ P1 is the public launch. After P2, the remaining phases are parallel tracks: the
 
 | Phase | Deliverable | Exit criteria |
 |---|---|---|
-| **P0: Spikes** | Answers to §10, plus a throwaway WS → three.js Franka pose stream | Architecture confirmed or revised |
+| **P0: Spikes** ✅ macOS / ⏳ CUDA | Answers to §10, plus a throwaway WS → three.js Franka pose stream | Architecture confirmed on macOS/Metal. CUDA/Linux numbers still to collect |
 | **P1: Editor core + SDK, v0.1 (public launch)** | Shell, viewport, tree, inspector, gizmos, undo, play/stop, URDF/MJCF/USD/mesh import, `.gstudio` save/load, export to Python, console, attach mode, MCP, extension SDK (`stable` subset), `new-extension` / `new-distribution` templates, docs site, 3 sample projects | A new user goes from `pip install` to a playing robot in < 5 min. A team ships a branded distribution with one custom panel in < 1 day using only the docs |
 | **P2: Robotics, v0.2** | Robot/joint inspector, IK poser, gain tuner, assembler, validator, plots, physics inspector, behaviors, recording + timeline | Tune a new arm and record and replay a pick-and-place with no code |
 | **P3: Multiphysics, v0.3** | Solver and material panels, emitters, coupling, particle LOD | A robot-pours-liquid scene authored entirely in the UI |
@@ -240,19 +241,26 @@ P1 is the public launch. After P2, the remaining phases are parallel tracks: the
 
 ---
 
-## 10. Phase 0 spikes
+## 10. Phase 0 results
 
-| # | Question | Why it matters |
+Full details and numbers are in [docs/phase0-findings.md](docs/phase0-findings.md) (genesis-world 1.5.0, Apple M5, CPU and Metal).
+
+| # | Question | Result |
 |---|---|---|
-| S1 | Are `gs.options` / morph / material classes introspectable (fields, types, defaults, docs)? | Schema-generated inspector |
-| S2 | What does `gs.InteractiveScene` support (add/remove without full rebuild)? | Edit-while-playing scope, and possible upstream collaboration |
-| S3 | Warm and cold `scene.build()` latency with fastcache (Franka + 10 objects; 4096 envs; MPM) | Edit→Play budget |
-| S4 | Which properties are settable post-build? | Live vs. ⟳-rebuild |
-| S5 | Cheapest per-frame host transfer of link poses and particles | Viewport streaming |
-| S6 | Nyx / Luisa / Madrona availability by platform (CUDA, ROCm, Metal) | Per-OS promises |
-| S7 | Is `.gscene` stable enough to be an interchange format? | File interop |
-| S8 | Can step or plugin hooks support attach mode without the native viewer? | Attach mode |
-| S9 | Is the `gs` CLI extensible (for `gs studio`)? | Ergonomics, and an upstream PR candidate |
+| S1 | Option classes introspectable? | ✅ pydantic. 220/225 schemas. Docs come from numpydoc docstrings |
+| S2 | `gs.InteractiveScene`? | ✅ A viewer-agnostic edit controller with in-place rebuild. Studio's Session builds on it |
+| S3 | Build latency | ⚠️ 1.9–2.8 s warm, 24–44 s cold. 4,096 envs × Franka + 10 cubes exceeds Metal buffer limits; 1,024 is fine |
+| S4 | Post-build setters | ✅ Every one tested works. Live (< 10 ms) vs. apply-on-release (70–960 ms) |
+| S5 | Pose/particle transfer | ✅ 0.006 ms CPU / 0.7 ms Metal. 28 B/link/frame |
+| S6 | Renderers by platform | ⚠️ macOS: rasterizer only. Nyx: Linux x86-64 and Windows. Madrona: Linux x86-64 |
+| S7 | `.gscene` as interchange | ⚠️ Rigid/kinematic only, drops sensors and cameras. Export-only; `stage.json` stays the project format |
+| S8 | Attach-mode hooks | ✅ `register_pre_step_callback` (from reading the source; not prototyped) |
+| S9 | `gs` CLI extensible? | ❌ No. Ship `gs-studio`, and propose entry-point subcommands upstream |
+| — | WS → three.js prototype | ✅ 50 Hz, 512 B/frame, picking, sliders echoing Python |
+
+**Still open:** CUDA/Linux numbers (build latency, 4,096-env limits, Nyx/Luisa/Madrona), an attach-mode prototype, and streaming ≥100k particles.
+
+**Upstream PR candidates:** `Field(description=…)` on options, `register_post_step_callback`, entry-point `gs` subcommands, a clearer error for oversized batched buffers, and macOS Nyx wheels (ask first).
 
 ---
 
@@ -297,8 +305,8 @@ genesis-studio/
 
 ## 13. Immediate next steps
 
-1. Run P0 spikes S1–S9 against genesis-world v1.5.x (a CUDA Linux box for S6, plus local macOS/Metal).
-2. Add repo docs: README (done), CONTRIBUTING with DCO, CODE_OF_CONDUCT, SECURITY, issue templates.
-3. Scaffold the §11 layout with the P0 prototype (WS server streaming Franka link poses into a three.js viewport).
-4. Open a GitHub Discussion on genesis-world introducing the project and inviting the maintainers to collaborate on `InteractiveScene` and plugin hooks.
+1. ~~Run P0 spikes on macOS/Metal~~ (done). Re-run `spikes/` on a CUDA Linux box to fill in S3/S6 numbers.
+2. Start P1: scaffold the §11 layout. Port the prototype into `server/` with stepping on its own thread through `InteractiveScene`, and build the schema-driven inspector from S1.
+3. Add repo docs: README (done), CONTRIBUTING with DCO, CODE_OF_CONDUCT, SECURITY, issue templates.
+4. Open a GitHub Discussion on genesis-world introducing the project, sharing the P0 findings, and proposing the upstream PRs listed in §10.
 5. Create the GitHub repo and publish (when ready).
