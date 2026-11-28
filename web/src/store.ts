@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { net } from "./net";
+import type { ThemeName } from "./design/tokens";
 import type { Branding, ExtManifest } from "./extensions";
 import type { EntityNode, GeometryHeader, History, OptionDescription, RuntimeStatus, Stage } from "./types";
 
@@ -26,6 +27,8 @@ interface StudioState {
   schemas: Record<string, OptionDescription | "loading">;
   extensions: ExtManifest[];
   branding: Branding | null;
+  theme: ThemeName;
+  setTheme: (theme: ThemeName) => void;
   select: (id: string | null, link?: number | null) => void;
   log: (text: string, kind?: LogLine["kind"]) => void;
   describe: (type: string) => void;
@@ -33,6 +36,19 @@ interface StudioState {
 }
 
 const MAX_LOGS = 500;
+const THEME_KEY = "genesis-studio.theme";
+
+function initialTheme(): ThemeName {
+  let saved: string | null = null;
+  try {
+    saved = localStorage.getItem(THEME_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+  const theme: ThemeName = saved === "vellum" || saved === "cyanotype" ? saved : "cyanotype";
+  document.documentElement.dataset.theme = theme;
+  return theme;
+}
 
 export const useStudio = create<StudioState>((set, get) => ({
   connected: false,
@@ -52,6 +68,16 @@ export const useStudio = create<StudioState>((set, get) => ({
   schemas: {},
   extensions: [],
   branding: null,
+  theme: initialTheme(),
+  setTheme: (theme) => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      /* not remembered in private mode */
+    }
+    set({ theme });
+  },
   select: (id, link = null) => set({ selection: id, selectedLink: link }),
   log: (text, kind = "py") => set((s) => ({ logs: [...s.logs.slice(-MAX_LOGS + 1), { text, kind }] })),
   describe: (type) => {

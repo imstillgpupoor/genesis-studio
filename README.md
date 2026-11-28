@@ -36,6 +36,8 @@ What works today:
 - Arrange the workspace: every panel is dockable (drag tabs to split or regroup), and the layout is remembered.
 - Import options (fixed base, scale, convexify…) come from each format's Genesis schema.
 
+- Two themes from one token set: **Cyanotype** (dark, default) and **Vellum** (light). See the [design system](docs/design-system.md).
+
 Full docs: `.venv/bin/mkdocs serve`, then open http://127.0.0.1:8000 (sources in `docs/`).
 
 ### Attach to your own script

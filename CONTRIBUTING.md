@@ -33,7 +33,7 @@ This adds `Signed-off-by: Your Name <you@example.com>`, certifying that you wrot
 - **Genesis access only through `python/genesis_studio/gsapi/`.**
 - **Stage edits only through commands**, so they are undoable and print as Python.
 - **SDK changes.** Anything exported from `genesis_studio.sdk` or described in `sdk/web-api.d.ts` is stable API. Changing it needs an RFC (a short Markdown proposal in `rfcs/`) and a deprecation path.
-- **UI** follows the [design system](docs/design-system.md). Use the tokens and don't hard-code colors.
+- **UI** follows the [design system](docs/design-system.md). Change colours and sizes in `web/design/tokens/*.json` (then `npm run tokens`), use `--gs-*` variables, and never hard-code colours. The token build fails if a colour pair drops below its WCAG contrast threshold.
 
 ## Reporting bugs and security issues
 

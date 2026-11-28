@@ -1,0 +1,51 @@
+{
+  "$description": "Vellum: the same drawing on paper. Ink-blue type, cyanotype-blue grid lines, a deeper sodium for contrast.",
+  "color": {
+    "$type": "color",
+    "surface": {
+      "canvas": { "$value": "oklch(0.962 0.012 85)" },
+      "chrome": { "$value": "oklch(0.935 0.013 85)" },
+      "panel": { "$value": "oklch(0.975 0.008 85)" },
+      "sunken": { "$value": "oklch(0.995 0.004 85)" },
+      "raised": { "$value": "oklch(0.995 0.004 85)" },
+      "hover": { "$value": "oklch(0.925 0.014 85)" }
+    },
+    "line": {
+      "hair": { "$value": "oklch(0.875 0.016 85)" },
+      "strong": { "$value": "oklch(0.720 0.020 80)" }
+    },
+    "text": {
+      "primary": { "$value": "oklch(0.240 0.025 255)" },
+      "secondary": { "$value": "oklch(0.410 0.025 255)" },
+      "tertiary": { "$value": "oklch(0.500 0.022 255)" }
+    },
+    "accent": {
+      "base": { "$value": "oklch(0.555 0.165 46)" },
+      "ink": { "$value": "oklch(0.990 0.008 85)" }
+    },
+    "signal": {
+      "live": { "$value": "oklch(0.500 0.110 225)" },
+      "running": { "$value": "oklch(0.520 0.140 150)" },
+      "caution": { "$value": "oklch(0.560 0.120 80)" },
+      "danger": { "$value": "oklch(0.540 0.190 25)" }
+    },
+    "axis": {
+      "x": { "$value": "oklch(0.560 0.190 28)" },
+      "y": { "$value": "oklch(0.560 0.150 145)" },
+      "z": { "$value": "oklch(0.520 0.150 255)" }
+    },
+    "viewport": {
+      "grid-minor": { "$value": "oklch(0.880 0.040 230)" },
+      "grid-major": { "$value": "oklch(0.720 0.090 230)" },
+      "ground": { "$value": "oklch(0.940 0.016 85)" },
+      "articulated": { "$value": "oklch(0.580 0.022 255)", "$description": "Robots: graphite on paper" },
+      "body-1": { "$value": "oklch(0.620 0.110 45)" },
+      "body-2": { "$value": "oklch(0.620 0.080 150)" },
+      "body-3": { "$value": "oklch(0.560 0.070 240)" },
+      "body-4": { "$value": "oklch(0.720 0.090 85)" },
+      "body-5": { "$value": "oklch(0.560 0.080 330)" },
+      "key-light": { "$value": "oklch(1.000 0.010 85)" },
+      "fill-light": { "$value": "oklch(0.800 0.030 250)" }
+    }
+  }
+}

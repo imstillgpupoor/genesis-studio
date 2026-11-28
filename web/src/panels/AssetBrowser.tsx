@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Icon } from "../design/Icon";
 import { ImportDialog, type ImportRequest } from "./ImportDialog";
 import { net } from "../net";
 import { actions, useStudio } from "../store";
@@ -45,7 +46,7 @@ export function AssetBrowser() {
       <div className="prims">
         {PRIMITIVES.map((p) => (
           <button key={p.label} onClick={() => actions.add({ type: p.type, params: p.params }, p.label.toLowerCase())}>
-            + {p.label}
+            <Icon name="plus" size={12} />{p.label}
           </button>
         ))}
       </div>

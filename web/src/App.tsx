@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { DockLayout } from "./DockLayout";
 import { applyBranding } from "./extensions";
+import { StatusBar } from "./panels/StatusBar";
 import { Toolbar } from "./panels/Toolbar";
 import { actions, useStudio } from "./store";
 import { engine } from "./viewport/Viewport";
@@ -47,6 +48,7 @@ export function App() {
     <div className="app">
       <Toolbar />
       <DockLayout />
+      <StatusBar />
     </div>
   );
 }

@@ -13,11 +13,19 @@ function liveKeysFor(section: string) {
   return new Set([...LIVE_PARAMS].filter((k) => k.startsWith(section + ".")).map((k) => k.split(".")[1]));
 }
 
-function Section({ title, children, defaultOpen = true }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
+/** A section head set like a drawing's title strip: index, name, a rule, and the Genesis type it edits. */
+function Section({ index, title, type, note, children, defaultOpen = true }: {
+  index: number; title: string; type: string; note?: string; children: React.ReactNode; defaultOpen?: boolean;
+}) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <section className="section">
-      <h4 onClick={() => setOpen(!open)}>{open ? "▾" : "▸"} {title}</h4>
+    <section className={`section ${open ? "open" : ""}`}>
+      <h4 onClick={() => setOpen(!open)} title={open ? "Collapse" : "Expand"}>
+        <span className="section-index">{String(index).padStart(2, "0")}</span>
+        <span className="section-title">{title}</span>
+        <span className="section-rule" />
+        <span className="section-type">{type}{note ? <em> {note}</em> : null}</span>
+      </h4>
       {open && children}
     </section>
   );
@@ -34,11 +42,12 @@ function EntityInspector({ node }: { node: EntityNode }) {
           onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
         <button className="danger" title="Delete (⌫)" onClick={() => actions.remove(node.id)}>Delete</button>
       </div>
-      {sections.map((section) => {
+      {sections.map((section, i) => {
         const ref = node[section];
         const type = ref?.type ?? DEFAULTS[section];
         return (
-          <Section key={section} title={`${section} · ${type}${ref ? "" : " (default)"}`} defaultOpen={section !== "surface"}>
+          <Section key={section} index={i + 1} title={section} type={type} note={ref ? undefined : "default"}
+            defaultOpen={section !== "surface"}>
             <SchemaForm
               type={type}
               params={ref?.params ?? {}}
@@ -63,9 +72,9 @@ export function Inspector() {
         <EntityInspector key={node.id} node={node} />
       ) : (
         <div>
-          <div className="inspector-head"><strong>Scene</strong></div>
-          {SETTINGS.map(([key, type, title]) => (
-            <Section key={key} title={`${title} · ${type}`}>
+          <div className="inspector-head"><span className="inspector-kicker">scene</span><strong>Scene settings</strong></div>
+          {SETTINGS.map(([key, type, title], i) => (
+            <Section key={key} index={i + 1} title={title} type={type}>
               <SchemaForm type={stage.settings[key]?.type ?? type} params={stage.settings[key]?.params ?? {}}
                 onSet={(k, v) => actions.setParam(`settings/${key}`, k, v)}
                 onUnset={(k) => actions.unsetParam(`settings/${key}`, k)} />

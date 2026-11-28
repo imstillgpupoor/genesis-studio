@@ -37,8 +37,8 @@ function kindOf(s: JsonSchema): "number" | "integer" | "boolean" | "string" | "e
 
 const fmt = (v: number) => (Number.isInteger(v) ? String(v) : String(Math.round(v * 1e5) / 1e5));
 
-function NumberField({ value, placeholder, onCommit, integer }: {
-  value: number | undefined; placeholder: string; integer?: boolean; onCommit: (v: number) => void;
+function NumberField({ value, placeholder, onCommit, integer, axis }: {
+  value: number | undefined; placeholder: string; integer?: boolean; axis?: string; onCommit: (v: number) => void;
 }) {
   const [text, setText] = useState(value === undefined ? "" : fmt(value));
   useEffect(() => setText(value === undefined ? "" : fmt(value)), [value]);
@@ -51,6 +51,8 @@ function NumberField({ value, placeholder, onCommit, integer }: {
   return (
     <input
       className="num"
+      data-axis={axis}
+      aria-label={axis}
       value={text}
       placeholder={placeholder}
       onChange={(e) => setText(e.target.value)}
@@ -94,7 +96,7 @@ function Field({ name, raw, value, isSet, doc, live, onSet, onUnset }: {
       control = (
         <div className={`vec vec${n}`}>
           {Array.from({ length: n }, (_, i) => (
-            <NumberField key={i} value={arr?.[i]} placeholder={placeholder || "–"}
+            <NumberField key={i} axis={n === 3 ? "xyz"[i] : n === 4 ? "wxyz"[i] : undefined} value={arr?.[i]} placeholder="–"
               onCommit={(v) => {
                 const base = arr ? [...arr] : Array.from({ length: n }, () => 0);
                 base[i] = v;
@@ -109,6 +111,11 @@ function Field({ name, raw, value, isSet, doc, live, onSet, onUnset }: {
       control = <TextField value={typeof shown === "string" ? shown : ""} placeholder={placeholder} onCommit={onSet} />;
       break;
     default:
+      // Union types (e.g. a path or a stream) whose current value is a string edit as plain text.
+      if (typeof shown === "string") {
+        control = <TextField value={shown} placeholder={placeholder} mono onCommit={onSet} />;
+        break;
+      }
       control = (
         <TextField value={shown === undefined || shown === null ? "" : JSON.stringify(shown)} placeholder={placeholder}
           mono onCommit={(t) => { try { onSet(JSON.parse(t)); } catch { /* ignore invalid JSON */ } }} />
@@ -118,8 +125,7 @@ function Field({ name, raw, value, isSet, doc, live, onSet, onUnset }: {
     <div className={`field ${isSet ? "set" : ""}`} title={doc}>
       <label>
         {name}
-        {live ? <span className="badge live" title="Applies instantly, no rebuild">live</span>
-          : <span className="badge rebuild" title="Changing this rebuilds the scene">⟳</span>}
+        {live && <span className="badge live" title="Applies instantly, no rebuild">live</span>}
       </label>
       <div className="control">{control}</div>
       <button className="reset" disabled={!isSet} title="Reset to default" onClick={onUnset}>↺</button>
@@ -163,6 +169,12 @@ export function SchemaForm({ type, params, only, liveKeys, onSet, onUnset }: Pro
   return (
     <div className="schema-form">
       {desc.summary && <div className="summary">{desc.summary}</div>}
+      {liveKeys && !only && (
+        <div className="legend">
+          {liveKeys.size > 0 ? <><span className="badge live">live</span> instant · others rebuild</>
+            : "changes rebuild the scene"}
+        </div>
+      )}
       {!only && (
         <input className="filter" placeholder={`Filter ${rows.length} fields…`} value={filter}
           onChange={(e) => setFilter(e.target.value)} />

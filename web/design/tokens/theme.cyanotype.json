@@ -1,0 +1,51 @@
+{
+  "$description": "Cyanotype: drafting linework on deep ink-blue, warm paper-white type, sodium-orange selection. The default (dark) theme.",
+  "color": {
+    "$type": "color",
+    "surface": {
+      "canvas": { "$value": "oklch(0.165 0.025 252)", "$description": "Viewport background" },
+      "chrome": { "$value": "oklch(0.185 0.022 252)", "$description": "Toolbar and status bar" },
+      "panel": { "$value": "oklch(0.205 0.020 252)" },
+      "sunken": { "$value": "oklch(0.172 0.020 252)", "$description": "Inputs and console: recessed below the panel" },
+      "raised": { "$value": "oklch(0.250 0.022 252)", "$description": "Popovers and dialogs" },
+      "hover": { "$value": "oklch(0.255 0.020 250)" }
+    },
+    "line": {
+      "hair": { "$value": "oklch(0.300 0.024 245)" },
+      "strong": { "$value": "oklch(0.420 0.030 240)" }
+    },
+    "text": {
+      "primary": { "$value": "oklch(0.935 0.018 85)", "$description": "Warm paper on cool ink" },
+      "secondary": { "$value": "oklch(0.780 0.020 240)" },
+      "tertiary": { "$value": "oklch(0.680 0.024 240)" }
+    },
+    "accent": {
+      "base": { "$value": "oklch(0.760 0.150 62)", "$description": "Sodium: selection, active, primary actions (the 3D-tool convention for selected)" },
+      "ink": { "$value": "oklch(0.200 0.030 60)", "$description": "Text on accent" }
+    },
+    "signal": {
+      "live": { "$value": "oklch(0.800 0.110 210)", "$description": "Cyan ink: applies without a rebuild" },
+      "running": { "$value": "oklch(0.800 0.150 150)", "$description": "Simulation is advancing" },
+      "caution": { "$value": "oklch(0.840 0.130 92)", "$description": "Rebuild pending, attached, slow" },
+      "danger": { "$value": "oklch(0.700 0.180 25)" }
+    },
+    "axis": {
+      "x": { "$value": "oklch(0.690 0.170 28)" },
+      "y": { "$value": "oklch(0.780 0.160 140)" },
+      "z": { "$value": "oklch(0.700 0.130 250)" }
+    },
+    "viewport": {
+      "grid-minor": { "$value": "oklch(0.265 0.040 228)" },
+      "grid-major": { "$value": "oklch(0.360 0.060 222)" },
+      "ground": { "$value": "oklch(0.190 0.028 240)" },
+      "articulated": { "$value": "oklch(0.860 0.012 85)", "$description": "Robots: porcelain" },
+      "body-1": { "$value": "oklch(0.700 0.085 45)", "$description": "Clay" },
+      "body-2": { "$value": "oklch(0.740 0.060 150)", "$description": "Sage" },
+      "body-3": { "$value": "oklch(0.700 0.045 240)", "$description": "Steel" },
+      "body-4": { "$value": "oklch(0.830 0.060 85)", "$description": "Sand" },
+      "body-5": { "$value": "oklch(0.650 0.060 330)", "$description": "Plum" },
+      "key-light": { "$value": "oklch(0.980 0.020 80)" },
+      "fill-light": { "$value": "oklch(0.450 0.040 250)" }
+    }
+  }
+}

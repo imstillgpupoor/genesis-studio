@@ -2,27 +2,33 @@ import { useEffect, useRef, useState } from "react";
 import { net } from "../net";
 import { actions, useStudio } from "../store";
 import type { GeometryHeader } from "../types";
+import { themes, type ThemeColors } from "../design/tokens";
 import { ViewportEngine } from "./engine";
 
 const POSE_TAG = 2;
 
 export let engine: ViewportEngine | null = null;
 
+function withAccent(theme: ThemeColors, accent: string | null): ThemeColors {
+  return accent ? ({ ...theme, "accent.base": accent } as ThemeColors) : theme;
+}
+
 export function Viewport() {
   const host = useRef<HTMLDivElement>(null);
   const status = useStudio((s) => s.status);
-  const simTime = useStudio((s) => s.simTime);
   const selection = useStudio((s) => s.selection);
   const gizmoMode = useStudio((s) => s.gizmoMode);
   const gizmoSpace = useStudio((s) => s.gizmoSpace);
   const [fps, setFps] = useState(0);
+  const theme = useStudio((s) => s.theme);
+  const [scale, setScale] = useState<{ px: number; label: string } | null>(null);
 
   useEffect(() => {
     const e = new ViewportEngine(host.current!, {
       onPick: (nodeId, link) => useStudio.getState().select(nodeId, link),
       onPreviewTransform: (id, pos, quat) => void net.request("preview_transform", { id, pos, quat }).catch(() => {}),
       onCommitTransform: (id, pos, quat) => void actions.setTransform(id, pos, quat),
-    });
+    }, withAccent(themes[useStudio.getState().theme], useStudio.getState().branding?.accent ?? null));
     engine = e;
     // Geometry arrives as a header over the socket; the quantized mesh blob is fetched over HTTP (gzip, cached).
     let wanted = -1;
@@ -52,11 +58,22 @@ export function Viewport() {
       setFps(e.framesReceived);
       e.framesReceived = 0;
     }, 1000);
+    // Scale bar: the largest 1-2-5 length that fits in ~120 px at the orbit target's depth.
+    const scaler = setInterval(() => {
+      const mpp = e.metresPerPixel;
+      if (!mpp) return;
+      const target = mpp * 120;
+      const p = 10 ** Math.floor(Math.log10(target));
+      const nice = [5, 2, 1].map((k) => k * p).find((v) => v <= target) ?? p;
+      const label = nice >= 1 ? `${nice} m` : nice >= 0.01 ? `${Math.round(nice * 100)} cm` : `${Math.round(nice * 1000)} mm`;
+      setScale((s) => (s && s.label === label && Math.abs(s.px - nice / mpp) < 0.5 ? s : { px: nice / mpp, label }));
+    }, 200);
     const clock = setInterval(() => {
       if (useStudio.getState().simTime !== e.simTime) useStudio.setState({ simTime: e.simTime });
     }, 100);
     return () => {
       clearInterval(timer);
+      clearInterval(scaler);
       clearInterval(clock);
       unsub();
       net.onBinary = () => {};
@@ -66,13 +83,23 @@ export function Viewport() {
   }, []);
 
   useEffect(() => engine?.setSelection(selection), [selection]);
+  const brandAccent = useStudio((s) => s.branding?.accent ?? null);
+  // A distribution's accent replaces sodium in the 3D scene too (selection outline and wash).
+  useEffect(() => engine?.setTheme(withAccent(themes[theme], brandAccent)), [theme, brandAccent]);
   useEffect(() => engine?.setGizmoMode(gizmoMode, gizmoSpace), [gizmoMode, gizmoSpace]);
 
   return (
     <div className="viewport" ref={host}>
-      <div className="hud">
-        {status ? `${status.mode} · t=${simTime.toFixed(2)}s · ${fps} frames/s` : "connecting…"}
+      <div className="hud hud-caption">
+        <span>perspective</span><span>z-up · metres</span>{status?.mode === "playing" && <span>stream {fps} hz</span>}
       </div>
+      {scale && (
+        <div className="hud hud-scale" aria-label={`Scale: ${scale.label}`}>
+          <div className="scale-bar" style={{ width: `${scale.px}px` }} />
+          <span>{scale.label}</span>
+        </div>
+      )}
+      <div className="hud hud-axes"><i className="ax x">x</i><i className="ax y">y</i><i className="ax z">z</i></div>
       {status?.building && (
         <div className="overlay">
           <div className="spinner" />

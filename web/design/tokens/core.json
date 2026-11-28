@@ -1,0 +1,62 @@
+{
+  "$description": "Genesis Studio, Cyanotype design language: theme-independent tokens (W3C Design Tokens format 2025.10).",
+  "space": {
+    "$type": "dimension",
+    "1": { "$value": "2px" }, "2": { "$value": "4px" }, "3": { "$value": "6px" }, "4": { "$value": "8px" },
+    "5": { "$value": "10px" }, "6": { "$value": "12px" }, "7": { "$value": "16px" }, "8": { "$value": "20px" },
+    "9": { "$value": "24px" }
+  },
+  "radius": {
+    "$type": "dimension",
+    "$description": "Drafting edges: square by default, a hairline round only where touch targets need it.",
+    "none": { "$value": "0px" }, "hair": { "$value": "2px" }, "soft": { "$value": "4px" }
+  },
+  "size": {
+    "$type": "dimension",
+    "control": { "$value": "24px", "$description": "Inputs and buttons. Dense, but large enough to hit." },
+    "row": { "$value": "22px", "$description": "Tree and table rows" },
+    "toolbar": { "$value": "40px" },
+    "statusbar": { "$value": "24px" },
+    "tab": { "$value": "28px" },
+    "label-column": { "$value": "132px", "$description": "Inspector label column" }
+  },
+  "font": {
+    "family": {
+      "$type": "fontFamily",
+      "ui": { "$value": "'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, sans-serif", "$description": "Braille Institute; built to disambiguate similar glyphs" },
+      "mono": { "$value": "'Atkinson Hyperlegible Mono', ui-monospace, 'SF Mono', Menlo, monospace", "$description": "Numbers, code, type keys: 0/O and 1/l/I never collide" }
+    },
+    "size": {
+      "$type": "dimension",
+      "caption": { "$value": "10.5px", "$description": "Uppercase labels, tabs, section heads" },
+      "small": { "$value": "11.5px", "$description": "Values, console, annotations" },
+      "body": { "$value": "12.5px" },
+      "title": { "$value": "14px" },
+      "clock": { "$value": "19px", "$description": "The simulation clock" }
+    },
+    "weight": {
+      "$type": "fontWeight",
+      "regular": { "$value": 400 }, "medium": { "$value": 500 }, "bold": { "$value": 700 }
+    },
+    "tracking": {
+      "$type": "dimension",
+      "caps": { "$value": "0.09em", "$description": "Letter-spacing for uppercase labels" },
+      "none": { "$value": "0em" }
+    },
+    "leading": { "$type": "number", "$value": 1.4 }
+  },
+  "motion": {
+    "duration": {
+      "$type": "duration",
+      "fast": { "$value": "90ms" }, "base": { "$value": "140ms" }
+    },
+    "easing": {
+      "$type": "cubicBezier",
+      "out": { "$value": [0.2, 0, 0, 1], "$description": "Decisive settle, no bounce" }
+    }
+  },
+  "line": {
+    "$type": "dimension",
+    "hair": { "$value": "1px" }, "rule": { "$value": "2px", "$description": "Selection and active-tab rules" }
+  }
+}

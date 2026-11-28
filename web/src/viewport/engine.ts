@@ -2,10 +2,15 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
+import type { ThemeColors } from "../design/tokens";
 import type { GeometryHeader, LinkInfo } from "../types";
 
-const PALETTE = [0xc6ccd8, 0x5aa9ff, 0xffb35a, 0x7bd88f, 0xe07a7a, 0xb48ead, 0x5fd3c8, 0xe5c07b];
-const SELECT_EMISSIVE = 0x1f5aa6;
+// Colors come from the design tokens, so the 3D scene changes with the UI theme. A mesh's "role" decides which token
+// paints it: robots (articulated) in porcelain, single bodies cycling through five earth tones, and colors the
+// scene authored itself are kept.
+type Role = "ground" | "articulated" | `body-${1 | 2 | 3 | 4 | 5}` | "authored";
+const BODY_ROLES: Role[] = ["body-1", "body-2", "body-3", "body-4", "body-5"];
+const EDGE_THRESHOLD_DEG = 28; // creases sharper than this are inked on the selection outline
 
 export interface EngineCallbacks {
   onPick: (nodeId: string | null, linkIdx: number | null) => void;
@@ -32,12 +37,23 @@ export class ViewportEngine {
   framesReceived = 0;
   simTime = 0;
 
-  constructor(private host: HTMLElement, private cb: EngineCallbacks) {
+  private theme: ThemeColors;
+  private gridMinor: THREE.LineSegments;
+  private gridMajor: THREE.LineSegments;
+  private axes: THREE.AxesHelper;
+  private hemi: THREE.HemisphereLight;
+  private key: THREE.DirectionalLight;
+  private outline: (THREE.LineSegments | THREE.Mesh)[] = [];
+  private edgeCache = new WeakMap<THREE.BufferGeometry, THREE.EdgesGeometry>();
+  /** Metres per CSS pixel at the orbit target, for the scale bar. */
+  metresPerPixel = 0;
+
+  constructor(private host: HTMLElement, private cb: EngineCallbacks, theme: ThemeColors) {
+    this.theme = theme;
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     host.appendChild(this.renderer.domElement);
 
-    this.scene.background = new THREE.Color(0x0e1014);
     this.camera.up.set(0, 0, 1); // Genesis is Z-up
     this.camera.position.set(2.4, 1.6, 1.6);
     this.orbit = new OrbitControls(this.camera, this.renderer.domElement);
@@ -45,15 +61,20 @@ export class ViewportEngine {
     this.orbit.enableDamping = true;
     this.orbit.dampingFactor = 0.15;
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x2a2d36, 1.25));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.5);
-    sun.position.set(3, 2, 5);
-    this.scene.add(sun);
-    const grid = new THREE.GridHelper(10, 100, 0x3a4152, 0x23272f);
-    grid.rotation.x = Math.PI / 2;
-    grid.position.z = 0.0005;
-    this.scene.add(grid);
-    this.scene.add(new THREE.AxesHelper(0.25));
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 1.1);
+    this.key = new THREE.DirectionalLight(0xffffff, 1.6);
+    this.key.position.set(3, 2, 5);
+    this.scene.add(this.hemi, this.key);
+
+    // A drafting grid: 10 cm minor and 1 m major rules over 20 m, lying in z = 0.
+    this.gridMinor = this.makeGrid(20, 0.1, 0.0004);
+    this.gridMajor = this.makeGrid(20, 1.0, 0.0008);
+    this.scene.add(this.gridMinor, this.gridMajor);
+    this.axes = new THREE.AxesHelper(0.3);
+    (this.axes.material as THREE.LineBasicMaterial).depthTest = false;
+    this.axes.renderOrder = 2;
+    this.scene.add(this.axes);
+    this.applyTheme();
 
     this.scene.add(this.proxy);
     this.gizmo = new TransformControls(this.camera, this.renderer.domElement);
@@ -83,9 +104,62 @@ export class ViewportEngine {
     const loop = () => {
       this.raf = requestAnimationFrame(loop);
       this.orbit.update();
+      this.updateScale();
       this.renderer.render(this.scene, this.camera);
     };
     loop();
+  }
+
+  private makeGrid(size: number, step: number, z: number) {
+    const pts: number[] = [];
+    const half = size / 2;
+    const n = Math.round(size / step);
+    for (let i = 0; i <= n; i++) {
+      const v = -half + i * step;
+      pts.push(-half, v, z, half, v, z, v, -half, z, v, half, z);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+    return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ transparent: true, depthWrite: false }));
+  }
+
+  /** Recolor everything from the theme tokens: background, grid, lights, axes, materials, outline. */
+  setTheme(theme: ThemeColors) {
+    this.theme = theme;
+    this.applyTheme();
+  }
+
+  private applyTheme() {
+    const t = this.theme;
+    this.scene.background = new THREE.Color(t["surface.canvas"]);
+    // Linework recedes into the paper: the grid (and distant objects) fade toward the canvas color.
+    this.scene.fog = new THREE.Fog(t["surface.canvas"], 5, 16);
+    (this.gridMinor.material as THREE.LineBasicMaterial).color.set(t["viewport.grid-minor"]);
+    (this.gridMajor.material as THREE.LineBasicMaterial).color.set(t["viewport.grid-major"]);
+    this.hemi.color.set(t["viewport.key-light"]);
+    this.hemi.groundColor.set(t["viewport.fill-light"]);
+    this.key.color.set(t["viewport.key-light"]);
+    this.axes.setColors(new THREE.Color(t["axis.x"]), new THREE.Color(t["axis.y"]), new THREE.Color(t["axis.z"]));
+    for (const g of this.links) {
+      g?.traverse((o) => {
+        if (o instanceof THREE.Mesh) this.paint(o.material as THREE.MeshStandardMaterial, o.userData.role, o.userData.authored);
+      });
+    }
+    for (const l of this.outline) (l.material as THREE.LineBasicMaterial | THREE.MeshBasicMaterial).color.set(t["accent.base"]);
+    this.applySelectionHighlight();
+  }
+
+  private paint(mat: THREE.MeshStandardMaterial, role: Role, authored?: THREE.Color) {
+    const t = this.theme;
+    if (role === "authored" && authored) mat.color.copy(authored);
+    else if (role === "ground") mat.color.set(t["viewport.ground"]);
+    else mat.color.set(t[`viewport.${role}` as keyof ThemeColors] ?? t["viewport.articulated"]);
+  }
+
+  private updateScale() {
+    const dist = this.camera.position.distanceTo(this.orbit.target);
+    const h = this.renderer.domElement.clientHeight || 1;
+    this.metresPerPixel = (2 * dist * Math.tan((this.camera.fov * Math.PI) / 360)) / h;
   }
 
   dispose() {
@@ -113,12 +187,13 @@ export class ViewportEngine {
     for (const g of this.links) {
       if (!g) continue;
       g.traverse((o) => {
-        if (o instanceof THREE.Mesh) (o.material as THREE.Material).dispose();
+        if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) (o.material as THREE.Material).dispose();
       });
       this.scene.remove(g);
     }
     for (const geo of this.sharedGeometries) geo.dispose();
     this.sharedGeometries = [];
+    this.outline = [];
     this.links = [];
     this.pickable = [];
     this.baseLinkOf.clear();
@@ -145,26 +220,33 @@ export class ViewportEngine {
       return g;
     });
     this.sharedGeometries = geometries;
-    const entityColor = new Map<string, number>();
+    // Roles: an entity with several links is articulated (a robot); single bodies take the next earth tone.
+    const linkCount = new Map<string, number>();
+    for (const L of header.links) linkCount.set(L.entity, (linkCount.get(L.entity) ?? 0) + 1);
+    const bodyRole = new Map<string, Role>();
     for (const L of header.links) {
-      if (!entityColor.has(L.entity)) entityColor.set(L.entity, PALETTE[entityColor.size % PALETTE.length]);
       const group = new THREE.Group();
       group.userData = { link: L };
       const isGround = L.morph === "morphs.Plane";
       for (const m of L.meshes) {
-        const color = isGround
-          ? new THREE.Color(0x14171d)
-          : m.color
-            ? new THREE.Color(m.color[0], m.color[1], m.color[2])
-            : new THREE.Color(entityColor.get(L.entity)!);
-        const mat = new THREE.MeshStandardMaterial({ color, metalness: 0.05, roughness: 0.75, side: THREE.DoubleSide });
+        let role: Role;
+        if (isGround) role = "ground";
+        else if (m.color) role = "authored";
+        else if ((linkCount.get(L.entity) ?? 1) > 1) role = "articulated";
+        else {
+          if (!bodyRole.has(L.entity)) bodyRole.set(L.entity, BODY_ROLES[bodyRole.size % BODY_ROLES.length]);
+          role = bodyRole.get(L.entity)!;
+        }
+        const authored = m.color ? new THREE.Color(m.color[0], m.color[1], m.color[2]) : undefined;
+        const mat = new THREE.MeshStandardMaterial({ metalness: 0.0, roughness: 0.82, side: THREE.DoubleSide });
+        this.paint(mat, role, authored);
         if (isGround) {
           mat.transparent = true;
-          mat.opacity = 0.55;
+          mat.opacity = 0.5;
           mat.depthWrite = false;
         }
         const mesh = new THREE.Mesh(geometries[m.mesh], mat);
-        mesh.userData = { link: L, ground: isGround };
+        mesh.userData = { link: L, ground: isGround, role, authored };
         group.add(mesh);
         if (!isGround) this.pickable.push(mesh);
       }
@@ -206,16 +288,57 @@ export class ViewportEngine {
     this.gizmo.setSpace(space);
   }
 
+  /** Selection reads like a redline: a faint sodium wash plus inked creases, so the shape stays legible. */
   private applySelectionHighlight() {
+    for (const l of this.outline) {
+      l.parent?.remove(l);
+      (l.material as THREE.Material).dispose();
+    }
+    this.outline = [];
+    const wash = new THREE.Color(this.theme["accent.base"]).multiplyScalar(0.06);
     for (const g of this.links) {
       if (!g) continue;
       const selected = this.selectedNode !== null && g.userData.link.nodeId === this.selectedNode;
+      // Collect first: the loop below adds outline children, which a live traversal would then visit.
+      const meshes: THREE.Mesh[] = [];
       g.traverse((o) => {
-        if (o instanceof THREE.Mesh && !o.userData.ground) {
-          (o.material as THREE.MeshStandardMaterial).emissive.setHex(selected ? SELECT_EMISSIVE : 0x000000);
+        if (o instanceof THREE.Mesh && !o.userData.ground && !o.userData.outline) meshes.push(o);
+      });
+      meshes.forEach((o) => {
+        (o.material as THREE.MeshStandardMaterial).emissive.copy(selected ? wash : new THREE.Color(0x000000));
+        if (!selected) return;
+        let edges = this.edgeCache.get(o.geometry);
+        if (!edges) {
+          edges = new THREE.EdgesGeometry(o.geometry, EDGE_THRESHOLD_DEG);
+          this.edgeCache.set(o.geometry, edges);
         }
+        const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({
+          color: this.theme["accent.base"], depthTest: true,
+        }));
+        line.renderOrder = 1;
+        line.userData.outline = true;
+        o.add(line);
+        this.outline.push(line);
+        // Silhouette: an inverted hull pushed out along the normals, so smooth shapes get a contour too.
+        const hull = new THREE.Mesh(o.geometry, this.hullMaterial());
+        hull.renderOrder = 0;
+        hull.userData.outline = true;
+        hull.raycast = () => {}; // never pickable
+        o.add(hull);
+        this.outline.push(hull);
       });
     }
+  }
+
+  private hullMaterial() {
+    const mat = new THREE.MeshBasicMaterial({ color: this.theme["accent.base"], side: THREE.BackSide });
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\n  transformed += normalize(normal) * 0.0035;",
+      );
+    };
+    return mat;
   }
 
   private attachGizmo() {

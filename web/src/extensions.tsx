@@ -98,8 +98,22 @@ export function ExtPanel({ ext, panel }: { ext: string; panel: ExtPanelInfo }) {
   );
 }
 
+/** A distribution's accent replaces the sodium accent in both themes; text on it is picked for contrast. */
 export function applyBranding(b: Branding | null) {
   if (!b) return;
   document.title = b.name;
-  if (b.accent) document.documentElement.style.setProperty("--accent", b.accent);
+  if (!b.accent) return;
+  const root = document.documentElement.style;
+  root.setProperty("--gs-color-accent-base", b.accent);
+  root.setProperty("--accent", b.accent);
+  const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(b.accent.trim());
+  if (m) {
+    const lin = m.slice(1).map((h) => {
+      const c = parseInt(h, 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    const L = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+    // White text when it contrasts better than near-black would (WCAG relative luminance).
+    root.setProperty("--gs-color-accent-ink", (1.05 / (L + 0.05)) > ((L + 0.05) / 0.05) ? "#ffffff" : "#16130f");
+  }
 }
