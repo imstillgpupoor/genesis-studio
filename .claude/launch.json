@@ -2,6 +2,12 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "studio",
+      "runtimeExecutable": ".venv/bin/gs-studio",
+      "runtimeArgs": ["--no-browser", "--port", "8766"],
+      "port": 8766
+    },
+    {
       "name": "p0-proto",
       "runtimeExecutable": ".venv/bin/python",
       "runtimeArgs": ["spikes/proto/server.py", "--backend", "cpu", "--port", "8765"],
