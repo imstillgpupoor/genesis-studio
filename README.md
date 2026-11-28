@@ -25,7 +25,7 @@ git clone https://github.com/imstillgpupoor/genesis-studio && cd genesis-studio
 uv venv -p 3.12 .venv && uv pip install torch && uv pip install -e ".[dev]"
 ```
 
-Genesis needs PyTorch but leaves the build to you; pick the CPU or CUDA wheel you want. The `dev` extra adds USD, MCP and the test tools.
+Genesis needs PyTorch but leaves the build to you; pick the CPU or CUDA wheel you want. The `dev` extra adds USD, MCP and the test tools. On a headless Linux box, also install EGL: `sudo apt-get install libegl1 libegl-mesa0 libgl1`.
 
 ```bash
 (cd web && npm install && npm run build)

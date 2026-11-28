@@ -11,6 +11,8 @@ uv pip install -e ".[dev]"
 (cd web && npm install && npm run build)
 ```
 
+On a headless Linux machine (a server, a container, CI), Genesis needs EGL for its offscreen OpenGL context: `sudo apt-get install libegl1 libegl-mesa0 libgl1`. Otherwise it stops with "EGL is required to create an offscreen OpenGL context".
+
 The `dev` extra includes USD support (`usd-core`), the MCP SDK and the test tools. A plain install needs only `genesis-studio`. Add `genesis-studio[usd]` for USD stages and `genesis-studio[mcp]` for the agent server.
 
 ## Open a sample
