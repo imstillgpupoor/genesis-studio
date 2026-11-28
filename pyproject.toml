@@ -33,3 +33,10 @@ addopts = "-q"
 [tool.ruff]
 line-length = 120
 target-version = "py312"
+
+[tool.ruff.lint.isort]
+known-first-party = ["genesis_studio"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests exec exported scripts and assert that broken builds raise.
+"tests/*" = ["S101", "S102", "B017"]

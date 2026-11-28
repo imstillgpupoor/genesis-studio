@@ -78,7 +78,7 @@ class Stage(BaseModel):
             self.settings[key] = OptionRef(type=SETTINGS[key][1])
         return self.settings[key]
 
-    def clone(self) -> "Stage":
+    def clone(self) -> Stage:
         return self.model_copy(deep=True)
 
     def to_json(self) -> dict[str, Any]:

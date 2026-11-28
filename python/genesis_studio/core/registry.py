@@ -78,8 +78,8 @@ def keys(root: str | None = None) -> list[str]:
     return sorted(k for k in _index() if root is None or k.startswith(root + "."))
 
 
-_PARAM_HEADER = re.compile(r"^\s*Parameters\s*\n\s*-{3,}\s*$", re.M)
-_SECTION_END = re.compile(r"^\s*(Returns|Raises|Notes?|Tip|Warning|Examples?|See Also|Attributes)\s*\n\s*-{3,}", re.M)
+_PARAM_HEADER = re.compile(r"^\s*Parameters\s*\n\s*-{3,}\s*$", re.MULTILINE)
+_SECTION_END = re.compile(r"^\s*(Returns|Raises|Notes?|Tip|Warning|Examples?|See Also|Attributes)\s*\n\s*-{3,}", re.MULTILINE)
 _PARAM_LINE = re.compile(r"^(\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*)$")
 
 

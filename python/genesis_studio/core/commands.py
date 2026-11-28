@@ -6,8 +6,9 @@ UI actions, scripts, and (later) MCP tools and extensions all edit the stage thr
 from __future__ import annotations
 
 import copy
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
 from genesis_studio.core import codegen
 from genesis_studio.core.stage import EntityNode, OptionRef, Stage, instantiate

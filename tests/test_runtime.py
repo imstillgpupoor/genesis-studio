@@ -137,3 +137,32 @@ def test_geometry_header_maps_links_to_nodes(runtime, bus):
     box_links = [lk for lk in header["links"] if lk["nodeId"] == box_id]
     assert len(box_links) == 1 and box_links[0]["isBase"]
     assert len(blob) == 8 + header["vertexBytes"] + header["indexBytes"]
+
+
+def test_rebuild_from_ground_only_scene_sizes_contacts(runtime):
+    """Regression: a ground-only build auto-sizes max_contacts to 0; rebuilds must re-derive it."""
+    bus = CommandBus(default_stage())
+    runtime.call(runtime._sync, bus.stage.clone())
+    bus.execute(command_from_json("add_entity", {"morph": {**BOX, "params": {**BOX["params"], "pos": [0.5, 0, 0.2]}},
+                                                 "name": "box"}))
+    runtime.call(runtime._sync, bus.stage.clone())
+
+    def fall():
+        for _ in range(80):
+            runtime.scene.step()
+        return float(runtime._entity("box").get_pos()[2])
+
+    assert runtime.call(fall) < 0.05  # landed on the ground without a contact-buffer error
+
+
+def test_example_project_builds(runtime):
+    from pathlib import Path
+
+    from genesis_studio.core import project
+
+    stage = project.load(Path(__file__).parent.parent / "examples" / "franka_cubes.gstudio")
+    runtime.call(runtime._sync, stage)
+    assert [e.name for e in runtime.scene.entities] == ["ground", "franka", "cube_red", "cube_blue"]
+    header, _ = runtime.geometry_message
+    red = next(lk for lk in header["links"] if lk["entity"] == "cube_red")
+    assert red["meshes"][0]["color"] == pytest.approx([0.85, 0.25, 0.25])

@@ -116,3 +116,15 @@ def test_export_script_contents(gs_ready):
 
 def test_empty_stage_json_is_versioned():
     assert Stage().to_json()["format_version"] == 1
+
+
+def test_example_projects_load_and_validate(gs_ready):
+    from pathlib import Path
+
+    from genesis_studio.core.commands import validate
+
+    examples = sorted(Path(__file__).parent.parent.joinpath("examples").glob("*.gstudio"))
+    assert examples
+    for ex in examples:
+        stage = project.load(ex)
+        validate(stage, [e.id for e in stage.entities])

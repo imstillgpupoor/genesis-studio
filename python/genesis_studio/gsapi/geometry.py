@@ -18,8 +18,11 @@ def quat_rotate(q_wxyz: np.ndarray, v: np.ndarray) -> np.ndarray:
     return v + w * t + np.cross(xyz, t)
 
 
-def extract(scene, node_ids_by_name: dict[str, str], generation: int) -> tuple[dict[str, Any], bytes]:
-    """Header (JSON-able) and blob ``[tag, generation, float32 vertices..., uint32 indices...]``."""
+def extract(scene, nodes_by_name: dict[str, tuple[str, str]], generation: int) -> tuple[dict[str, Any], bytes]:
+    """Header (JSON-able) and blob ``[tag, generation, float32 vertices..., uint32 indices...]``.
+
+    ``nodes_by_name`` maps entity name -> (stage node id, morph type key).
+    """
     verts, idxs, links = [], [], []
     v_off = i_off = 0
     for entity in scene.entities:
@@ -44,7 +47,8 @@ def extract(scene, node_ids_by_name: dict[str, str], generation: int) -> tuple[d
                 "idx": int(link.idx),
                 "name": link.name,
                 "entity": entity.name,
-                "nodeId": node_ids_by_name.get(entity.name),
+                "nodeId": nodes_by_name.get(entity.name, (None, None))[0],
+                "morph": nodes_by_name.get(entity.name, (None, None))[1],
                 "isBase": int(link.idx) == base_idx,
                 "meshes": meshes,
             })

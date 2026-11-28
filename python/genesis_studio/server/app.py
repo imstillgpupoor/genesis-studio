@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import os
 import struct
 from collections import deque
@@ -33,6 +34,25 @@ POSE_TAG = struct.pack("<I", POSE_FRAME)
 ASSET_EXTS = (".urdf", ".xml", ".obj", ".stl", ".glb", ".gltf", ".ply", ".usd", ".usda", ".usdc", ".usdz")
 
 
+def _finite(obj: Any) -> Any:
+    """Replace inf/nan (valid for Python's json, rejected by browsers' JSON.parse) with "inf"/"-inf"/"nan"."""
+    if isinstance(obj, float) and not math.isfinite(obj):
+        return "nan" if math.isnan(obj) else ("inf" if obj > 0 else "-inf")
+    if isinstance(obj, dict):
+        return {k: _finite(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_finite(v) for v in obj]
+    return obj
+
+
+def dumps(obj: Any) -> str:
+    """The one JSON encoder for the wire: strict JSON that browsers can parse."""
+    try:
+        return json.dumps(obj, allow_nan=False)
+    except ValueError:
+        return json.dumps(_finite(obj), allow_nan=False)
+
+
 def genesis_assets_dir() -> Path:
     import genesis
 
@@ -47,12 +67,12 @@ class StudioSession:
         else:
             stage = default_stage()
         self.bus = CommandBus(stage)
-        self.saved_revision = 0 if self.project_path is not None and project.stage_path(self.project_path).exists() else -1
+        self.saved_revision = 0  # a fresh or just-loaded stage is clean until the first edit
         # A runtime passed in (tests, attach mode) is shared: the session uses it but does not close it.
         self._owns_runtime = runtime is None
         self.runtime = runtime or Runtime(backend)
         self.runtime.on_event = self._from_runtime
-        self.clients: set["ClientConn"] = set()
+        self.clients: set[ClientConn] = set()
         self.logs: deque[str] = deque(maxlen=300)
         self.loop: asyncio.AbstractEventLoop | None = None
         self.lock = asyncio.Lock()
@@ -96,7 +116,7 @@ class StudioSession:
             self.error(payload)
 
     def _broadcast_json(self, msg: dict[str, Any]) -> None:
-        data = json.dumps(msg)
+        data = dumps(msg)
         for client in list(self.clients):
             client.send(data)
 
@@ -124,14 +144,14 @@ class StudioSession:
     def broadcast_stage(self) -> None:
         self._broadcast_json(self.stage_message())
 
-    def hello(self, client: "ClientConn") -> None:
-        client.send(json.dumps({"type": "hello", "version": __version__, "logs": list(self.logs),
+    def hello(self, client: ClientConn) -> None:
+        client.send(dumps({"type": "hello", "version": __version__, "logs": list(self.logs),
                                 "startupError": self.startup_error}))
-        client.send(json.dumps(self.stage_message()))
-        client.send(json.dumps({"type": "status", **self.runtime.status()}))
+        client.send(dumps(self.stage_message()))
+        client.send(dumps({"type": "status", **self.runtime.status()}))
         geom = self.runtime.geometry_message
         if geom is not None:
-            client.send(json.dumps(geom[0]))
+            client.send(dumps(geom[0]))
             client.send(geom[1])
 
     # ------------------------------------------------------------------ inbound ops
@@ -251,7 +271,8 @@ class ClientConn:
 
 async def ws_handler(request: web.Request) -> web.WebSocketResponse:
     session: StudioSession = request.app[SESSION]
-    ws = web.WebSocketResponse(max_msg_size=0, heartbeat=20)
+    # No permessage-deflate: pose frames are float32 binary that barely compresses, so it only costs CPU per frame.
+    ws = web.WebSocketResponse(max_msg_size=0, heartbeat=20, compress=False)
     await ws.prepare(request)
     client = ClientConn(ws)
     session.hello(client)
@@ -271,7 +292,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                 reply = {"type": "reply", "rid": rid, "ok": False, "error": message}
                 if data.get("op") in ("command", "undo", "redo", "control"):
                     session.error(message)
-            client.send(json.dumps(reply))
+            client.send(dumps(reply))
     finally:
         session.clients.discard(client)
         await client.close()

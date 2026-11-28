@@ -11,6 +11,15 @@ from genesis_studio.server.app import STARTUP_TASK, StudioSession, make_app
 BOX = {"type": "morphs.Box", "params": {"size": [0.05, 0.05, 0.05], "pos": [0.4, 0.0, 0.025]}}
 
 
+def strict_loads(text):
+    """Parse like a browser's JSON.parse: NaN / Infinity are errors."""
+
+    def reject(name):
+        raise ValueError(f"non-standard JSON constant {name}")
+
+    return json.loads(text, parse_constant=reject)
+
+
 class Client:
     def __init__(self, ws):
         self.ws, self.rid, self.inbox = ws, 0, []
@@ -21,7 +30,7 @@ class Client:
         while True:
             msg = await asyncio.wait_for(self.ws.receive(), 120)
             if msg.type.name == "TEXT":
-                data = json.loads(msg.data)
+                data = strict_loads(msg.data)
                 if data.get("type") == "reply" and data["rid"] == self.rid:
                     return data
                 self.inbox.append(data)
@@ -46,7 +55,7 @@ def test_websocket_roundtrip(runtime, tmp_path):
             c = Client(ws)
 
             # hello, stage, status, geometry header + blob
-            first = [json.loads((await ws.receive()).data) for _ in range(4)]
+            first = [strict_loads((await ws.receive()).data) for _ in range(4)]
             assert [m["type"] for m in first] == ["hello", "stage", "status", "geometry"]
             blob = (await ws.receive()).data
             assert struct.unpack("<I", blob[:4])[0] == 1
@@ -81,6 +90,9 @@ def test_websocket_roundtrip(runtime, tmp_path):
 
             d = await c.request("describe", type="morphs.Box")
             assert "size" in d["result"]["schema"]["properties"]
+            # URDF/MJCF schemas carry inf defaults; they must still be browser-parsable.
+            for t in ("morphs.URDF", "morphs.MJCF", "morphs.Mesh"):
+                assert (await c.request("describe", type=t))["ok"]
             assets = (await c.request("assets"))["result"]["files"]
             assert "xml/franka_emika_panda/panda.xml" in assets
 

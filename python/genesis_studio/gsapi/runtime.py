@@ -17,12 +17,14 @@ structural edits stop the simulation and rebuild.
 from __future__ import annotations
 
 import concurrent.futures
+import contextlib
 import queue
 import threading
 import time
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
 from genesis_studio.core.commands import LIVE_PARAMS
 from genesis_studio.core.stage import SETTINGS, EntityNode, Stage, instantiate
@@ -101,7 +103,7 @@ class Runtime:
         self._geometry: tuple[dict, bytes] | None = None
 
     # ------------------------------------------------------------------ thread plumbing
-    def start(self, timeout: float = 120.0) -> "Runtime":
+    def start(self, timeout: float = 120.0) -> Runtime:
         if not self._thread.is_alive() and not self._ready.is_set():
             self._thread.start()
         self._ready.wait(timeout)
@@ -234,7 +236,7 @@ class Runtime:
             if self.mode != "edit":
                 self._stop(reapply=False)
                 self.on_event("log", f"# stopped: {d.reason}")
-            self._build(stage, fresh=False, settings_changed=d.settings_changed)
+            self._build(stage, fresh=False)
             return {"rebuilt": True, "reason": d.reason}
         for node, keys in d.live:
             self._apply_live(node, keys)
@@ -260,7 +262,7 @@ class Runtime:
         if "material.friction" in keys:
             entity.set_friction(node.material.params["friction"])
 
-    def _build(self, stage: Stage, fresh: bool, settings_changed: bool = False) -> None:
+    def _build(self, stage: Stage, fresh: bool) -> None:
         import genesis as gs
         from genesis.engine.interactive_scene import InteractiveScene
 
@@ -270,10 +272,8 @@ class Runtime:
         try:
             if fresh:
                 if self.scene is not None:
-                    try:
+                    with contextlib.suppress(Exception):  # a half-built scene may not tear down cleanly
                         self.scene.destroy()
-                    except Exception:  # noqa: BLE001
-                        pass
                 scene = gs.Scene(**self._scene_kwargs(stage))
                 for node in stage.entities:
                     scene.add_entity(
@@ -299,7 +299,9 @@ class Runtime:
                             "surface": instantiate(node.surface),
                         }
                 self.iscene.rebuild(
-                    scene_kwargs=self._scene_kwargs(stage) if settings_changed else None,
+                    # Always fresh options: rebuilding with the resolved ones keeps sizes Genesis derived for the
+                    # old scene (e.g. max_contacts=0 for a ground-only scene), which breaks once contacts appear.
+                    scene_kwargs=self._scene_kwargs(stage),
                     entities_kwargs=entities_kwargs,
                 )
                 self.scene.step()  # InteractiveScene applies the queued rebuild and vetoes the advance
@@ -320,8 +322,8 @@ class Runtime:
         self._snapshot = None
         self._live_during_play.clear()
         self.generation += 1
-        ids = {n.name: n.id for n in stage.entities}
-        self._geometry = geometry.extract(self.scene, ids, self.generation)
+        nodes = {n.name: (n.id, n.morph.type) for n in stage.entities}
+        self._geometry = geometry.extract(self.scene, nodes, self.generation)
         self.on_event("geometry", self._geometry)
         self._emit_status()
         self._maybe_emit_frame(force=True)
