@@ -5,9 +5,14 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   web:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,31 +22,30 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
         working-directory: web
-      - run: npm run build # type check + bundle into python/genesis_studio/web_dist
+      - run: npm run build # design tokens + contrast gate + type check + bundle into python/genesis_studio/web_dist
         working-directory: web
       - uses: actions/upload-artifact@v4
         with:
           name: web_dist
           path: python/genesis_studio/web_dist
 
-  python:
+  # Fast checks that don't need Genesis kernels: lint, docs, and the packaged wheel.
+  checks:
     needs: web
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
       - uses: actions/download-artifact@v4
         with:
           name: web_dist
           path: python/genesis_studio/web_dist
       - run: uv venv -p 3.12 .venv
-      # genesis-world needs PyTorch but leaves the build (CPU / CUDA) to the user; CI uses CPU wheels.
-      - run: uv pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - run: uv pip install -e ".[dev]"
-      - run: .venv/bin/ruff check python tests examples
-      # The first run compiles Genesis kernels (slow on CPU); a hung test fails with its stack instead of stalling.
-      - run: .venv/bin/python -m pytest -v --durations=15 --timeout=900
+      - run: uv pip install ruff "mkdocs-material>=9.5,<10"
+      - run: .venv/bin/ruff check python tests examples scripts
       - run: .venv/bin/mkdocs build
       - run: uv build -o dist
       - name: Wheel ships the web client, templates and reference panels
@@ -59,3 +63,30 @@ jobs:
         with:
           name: dist
           path: dist
+
+  # Real Genesis scenes on the CPU backend. Genesis compiles kernels on first use (minutes on a cold runner), so its
+  # kernel caches are kept between runs, keyed on the installed genesis-world version.
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv venv -p 3.12 .venv
+      # genesis-world needs PyTorch but leaves the build (CPU / CUDA) to the user; CI uses CPU wheels.
+      - run: uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: uv pip install -e ".[dev]"
+      - id: genesis
+        run: echo "version=$(.venv/bin/python -c 'import importlib.metadata as m; print(m.version("genesis-world"))')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/genesis
+            ~/.cache/quadrants
+          key: genesis-kernels-${{ runner.os }}-${{ steps.genesis.outputs.version }}-${{ hashFiles('tests/**', 'examples/**') }}
+          restore-keys: |
+            genesis-kernels-${{ runner.os }}-${{ steps.genesis.outputs.version }}-
+      # A hung test fails with its stack instead of stalling the job.
+      - run: .venv/bin/python -m pytest -v --durations=15

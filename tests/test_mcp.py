@@ -17,7 +17,7 @@ def test_mcp_tools_drive_the_studio(runtime):
         server = TestServer(make_app(session))
         await server.start_server()
         try:
-            await server.app[STARTUP_TASK]
+            await asyncio.wait_for(server.app[STARTUP_TASK], 600)
             client = StudioClient(str(server.make_url("/ws")).replace("http", "ws"))
             mcp = build_server(client)
             tools = {t.name for t in await mcp.list_tools()}

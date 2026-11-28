@@ -54,7 +54,7 @@ class ExtensionHarness:
                                      extensions=self.extensions)
         self._client = TestClient(TestServer(make_app(self.session)))
         await self._client.start_server()
-        await self._client.app[STARTUP_TASK]
+        await asyncio.wait_for(self._client.app[STARTUP_TASK], 600)
         self._ws = await self._client.ws_connect("/ws")
         await self.request("assets")  # drains the hello messages into self.stage etc.
         return self

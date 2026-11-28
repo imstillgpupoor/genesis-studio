@@ -50,7 +50,7 @@ def test_websocket_roundtrip(runtime, tmp_path):
         session = StudioSession(None, runtime=runtime)
         server = TestServer(make_app(session))
         async with TestClient(server) as http:
-            await http.app[STARTUP_TASK]
+            await asyncio.wait_for(http.app[STARTUP_TASK], 600)
             ws = await http.ws_connect("/ws")
             c = Client(ws)
 

@@ -103,7 +103,7 @@ def test_distribution_template_and_branding(tmp_path, runtime):
 
         session = StudioSession(None, runtime=runtime, distribution=dist)
         async with TestClient(TestServer(make_app(session))) as http:
-            await http.app[STARTUP_TASK]
+            await asyncio.wait_for(http.app[STARTUP_TASK], 600)
             assert session.branding()["name"] == "Acme Sim"
             resp = await http.get("/branding/logo")
             assert resp.status == 200 and "<svg" in await resp.text()

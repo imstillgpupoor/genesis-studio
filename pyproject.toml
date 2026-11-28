@@ -53,7 +53,7 @@ artifacts = ["python/genesis_studio/web_dist/**"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+timeout = 900  # pytest-timeout: a hung test fails with its stack instead of stalling the run
 
 [tool.ruff]
 line-length = 120

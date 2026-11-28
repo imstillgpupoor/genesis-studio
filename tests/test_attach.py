@@ -37,10 +37,14 @@ def user_script(runtime):
         scene.destroy()
 
     fut = runtime.submit(script)
-    assert started.wait(120), fut.exception(0) if fut.done() else "script did not start"
-    yield box
-    stop.set()
-    fut.result(60)
+    try:
+        # The script runs on the shared Genesis thread: whatever happens, stop it, or every later test waits on it.
+        if not started.wait(300):
+            raise AssertionError(fut.exception(0) if fut.done() else "script did not start within 300 s")
+        yield box
+    finally:
+        stop.set()
+        fut.result(120)
 
 
 def test_attach_serves_live_scene_and_applies_edits(user_script):
