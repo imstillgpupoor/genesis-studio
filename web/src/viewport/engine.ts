@@ -55,9 +55,9 @@ export class ViewportEngine {
     host.appendChild(this.renderer.domElement);
 
     this.camera.up.set(0, 0, 1); // Genesis is Z-up
-    this.camera.position.set(2.4, 1.6, 1.6);
+    this.camera.position.set(2.6, -2.2, 1.7); // three-quarter view from front-right, robots face +x
     this.orbit = new OrbitControls(this.camera, this.renderer.domElement);
-    this.orbit.target.set(0.3, 0, 0.35);
+    this.orbit.target.set(0.4, 0, 0.5);
     this.orbit.enableDamping = true;
     this.orbit.dampingFactor = 0.15;
 
@@ -366,9 +366,23 @@ export class ViewportEngine {
     return [[r(p.x), r(p.y), r(p.z)], [r(q.w), r(q.x), r(q.y), r(q.z)]];
   }
 
+  /** Look along an axis at the selection (or the whole scene): "front" looks along -x (at the robot's face),
+   *  "side" along +y, "top" down -z, "persp" the default three-quarter view. Keeps the current framing distance. */
+  setView(view: "front" | "side" | "top" | "persp") {
+    const dirs = { front: [1, 0, 0.0001], side: [0, -1, 0.0001], top: [0.0001, 0, 1], persp: [0.62, -0.52, 0.4] };
+    const dist = this.camera.position.distanceTo(this.orbit.target);
+    const dir = new THREE.Vector3(...(dirs[view] as [number, number, number])).normalize();
+    this.camera.position.copy(this.orbit.target).add(dir.multiplyScalar(dist));
+    this.focusSelection();
+  }
+
+  /** Frame the selection, or with nothing selected, everything except the ground plane. */
   focusSelection() {
     const box = new THREE.Box3();
-    for (const g of this.links) if (g && g.userData.link.nodeId === this.selectedNode) box.expandByObject(g);
+    for (const g of this.links) {
+      if (!g || g.userData.link.morph === "morphs.Plane") continue;
+      if (this.selectedNode === null || g.userData.link.nodeId === this.selectedNode) box.expandByObject(g);
+    }
     if (box.isEmpty()) return;
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3()).length() || 0.5;

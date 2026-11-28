@@ -68,8 +68,17 @@ export function Viewport() {
       const label = nice >= 1 ? `${nice} m` : nice >= 0.01 ? `${Math.round(nice * 100)} cm` : `${Math.round(nice * 1000)} mm`;
       setScale((s) => (s && s.label === label && Math.abs(s.px - nice / mpp) < 0.5 ? s : { px: nice / mpp, label }));
     }, 200);
+    // Real-time factor: simulated time advanced per wall second, measured over a sliding ~1 s window.
+    const samples: [number, number][] = [];
     const clock = setInterval(() => {
-      if (useStudio.getState().simTime !== e.simTime) useStudio.setState({ simTime: e.simTime });
+      const now = performance.now();
+      samples.push([now, e.simTime]);
+      while (samples.length > 1 && now - samples[0][0] > 1200) samples.shift();
+      const [w0, s0] = samples[0];
+      const playing = useStudio.getState().status?.mode === "playing";
+      const rtf = playing && now - w0 > 500 ? (e.simTime - s0) / ((now - w0) / 1000) : null;
+      const st = useStudio.getState();
+      if (st.simTime !== e.simTime || st.realtimeFactor !== rtf) useStudio.setState({ simTime: e.simTime, realtimeFactor: rtf });
     }, 100);
     return () => {
       clearInterval(timer);

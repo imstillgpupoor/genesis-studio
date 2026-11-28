@@ -25,6 +25,10 @@ function useShortcuts() {
       else if (e.key === "e") useStudio.setState({ gizmoMode: "rotate" });
       else if (e.key === "x") useStudio.setState({ gizmoSpace: s.gizmoSpace === "world" ? "local" : "world" });
       else if (e.key === "f") engine?.focusSelection();
+      else if (e.key === "1") engine?.setView("front");
+      else if (e.key === "3") engine?.setView("side");
+      else if (e.key === "7") engine?.setView("top");
+      else if (e.key === "0") engine?.setView("persp");
       else if (e.key === " ") {
         e.preventDefault();
         actions.control(s.status?.mode === "playing" ? "pause" : "play");

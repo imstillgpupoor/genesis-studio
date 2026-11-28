@@ -18,6 +18,8 @@ interface StudioState {
   project: string | null;
   status: RuntimeStatus | null;
   simTime: number;
+  /** Simulated seconds per wall-clock second over the last ~second, while playing. */
+  realtimeFactor: number | null;
   geometry: GeometryHeader | null;
   selection: string | null;
   selectedLink: number | null;
@@ -59,6 +61,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   project: null,
   status: null,
   simTime: 0,
+  realtimeFactor: null,
   geometry: null,
   selection: null,
   selectedLink: null,

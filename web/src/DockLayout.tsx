@@ -38,6 +38,13 @@ function buildDefault(api: DockviewApi) {
   api.addPanel({ id: "console", component: "console", title: "Console", position: { referencePanel: "viewport", direction: "below" }, initialHeight: 170 });
   api.getPanel("inspector")?.api.setActive();
   vp.api.setActive();
+  // initialWidth/Height are hints; pin the side panels so the viewport gets the rest at any window size.
+  // Proportional to the window, clamped, so a narrow window still leaves the viewport most of the width.
+  const w = api.width || window.innerWidth;
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+  api.getPanel("stage")?.group.api.setSize({ width: clamp(w * 0.18, 170, 250) });
+  api.getPanel("inspector")?.group.api.setSize({ width: clamp(w * 0.25, 230, 360) });
+  api.getPanel("console")?.group.api.setSize({ height: 170 });
 }
 
 /** Add any extension panel the layout doesn't have yet, tabbed into the group its location names. */

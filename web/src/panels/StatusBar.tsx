@@ -10,6 +10,7 @@ export function StatusBar() {
   const version = useStudio((s) => s.version);
   const mode = status?.building ? "building" : status?.mode ?? "offline";
   const attached = status?.backend === "attached";
+  const rtf = useStudio((s) => s.realtimeFactor);
 
   return (
     <footer className="statusbar">
@@ -18,6 +19,11 @@ export function StatusBar() {
         {connected ? mode : "disconnected"}
       </span>
       <span className="cell">{attached ? "attached to script" : `backend ${status?.backend ?? "–"}`}</span>
+      {rtf !== null && (
+        <span className={`cell ${rtf > 1.25 || rtf < 0.8 ? "rtf-off" : ""}`} title="Simulated seconds per wall-clock second">
+          {rtf >= 100 ? Math.round(rtf) : rtf.toFixed(2)}× real time
+        </span>
+      )}
       <span className="cell">dt {status?.dt ? `${(status.dt * 1000).toFixed(status.dt < 0.001 ? 2 : 0)} ms` : "–"}</span>
       <span className="cell">{stage?.entities.length ?? 0} entities · {geometry?.nLinks ?? 0} links</span>
       {status?.lastBuildSeconds != null && <span className="cell">build {status.lastBuildSeconds.toFixed(2)} s</span>}
