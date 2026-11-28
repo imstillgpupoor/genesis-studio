@@ -42,7 +42,7 @@ function EntityInspector({ node }: { node: EntityNode }) {
             <SchemaForm
               type={type}
               params={ref?.params ?? {}}
-              liveKeys={liveKeysFor(section)}
+              liveKeys={node.morph.type === "morphs.USD" ? new Set() : liveKeysFor(section)}
               onSet={(k, v) => actions.setParam(`${node.id}/${section}`, k, v, ref ? undefined : type)}
               onUnset={(k) => actions.unsetParam(`${node.id}/${section}`, k)}
             />

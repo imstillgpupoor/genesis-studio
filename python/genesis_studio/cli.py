@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 import webbrowser
 
 from aiohttp import web
@@ -11,7 +12,14 @@ from genesis_studio import __version__
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="gs-studio", description="Genesis Studio: a scene editor for Genesis World.")
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "mcp":
+        return mcp_main(argv[1:])
+    parser = argparse.ArgumentParser(
+        prog="gs-studio",
+        description="Genesis Studio: a scene editor for Genesis World.",
+        epilog="Other commands: 'gs-studio mcp' runs an MCP server that lets agents drive a running studio.",
+    )
     parser.add_argument("project", nargs="?", help="Project to open or create (a .gstudio directory)")
     parser.add_argument("-b", "--backend", default="cpu", choices=["cpu", "gpu", "cuda", "metal", "amdgpu", "vulkan"],
                         help="Genesis backend (default: cpu)")
@@ -34,6 +42,17 @@ def main(argv: list[str] | None = None) -> None:
 
     app.on_startup.append(announce)
     web.run_app(app, host=args.host, port=args.port, print=None)
+
+
+def mcp_main(argv: list[str]) -> None:
+    parser = argparse.ArgumentParser(prog="gs-studio mcp", description="MCP server (stdio) for a running Genesis Studio.")
+    parser.add_argument("--url", default="ws://127.0.0.1:8765/ws", help="Studio WebSocket URL")
+    args = parser.parse_args(argv)
+    try:
+        from genesis_studio.mcp_bridge import main as run
+    except ImportError as e:  # the mcp SDK is an optional extra
+        raise SystemExit(f"{e}. Install it with: pip install 'genesis-studio[mcp]'") from e
+    run(args.url)
 
 
 if __name__ == "__main__":

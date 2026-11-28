@@ -212,7 +212,7 @@ Lessons that changed the code:
 - Genesis option schemas contain `inf` defaults. Python's `json` writes `Infinity`, which browsers reject, so the wire encoder is strict.
 
 **Remaining for v0.1:**
-- **M2:** attach mode, MCP server over the command bus, and USD stages (`scene.add_stage`).
+- ✅ **M2 (done 2026-11-27):** attach mode (`genesis_studio.attach(scene)`: an `AttachedRuntime` does its Genesis work inside the script's `scene.step()` through a pre-step callback, vetoes steps to pause, refuses structural edits, and snapshots minimal option params), MCP server (`gs-studio mcp`, 20 tools over the studio WebSocket, verified over stdio with the MCP client SDK), USD stages (`scene.add_stage`, mapped back to stage nodes by USD file), project-relative assets, and a Claude Code skill.
 - **M3:** extension SDK (`stable` subset, Python entry points plus web panels) and `new-extension` / `new-distribution` templates.
 - **M4:** dockable layout (dockview), compressed glTF geometry, import options (fixed base, convexify, scale) in an add dialog, 2 more sample projects, docs site, CONTRIBUTING/DCO, PyPI packaging, and CI.
 - **Still to check:** CUDA/Linux runs, and multi-client editing (works by design, but untested).

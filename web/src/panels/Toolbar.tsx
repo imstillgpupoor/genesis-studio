@@ -12,6 +12,7 @@ export function Toolbar() {
   const mode = status?.mode ?? "edit";
   const busy = !status || status.building;
   const name = project ? project.split("/").filter(Boolean).pop() : "untitled";
+  const attached = status?.backend === "attached";
 
   return (
     <header className="toolbar">
@@ -39,7 +40,10 @@ export function Toolbar() {
           <button className="primary" disabled={busy} onClick={() => actions.control("play")} title="Play (Space)">▶ Play</button>
         )}
         <button disabled={busy} onClick={() => actions.control("step")} title="Step one dt">Step</button>
-        <button disabled={busy || mode === "edit"} onClick={() => actions.control("stop")} title="Stop and reset (Esc)">■ Stop</button>
+        <button disabled={busy || mode === "edit"} onClick={() => actions.control("stop")}
+          title={attached ? "Reset the script's scene (scene.reset())" : "Stop and reset (Esc)"}>
+          ■ {attached ? "Reset" : "Stop"}
+        </button>
       </div>
       <div className="status">
         <span className={`dot ${connected ? "ok" : "bad"}`} />
@@ -48,7 +52,9 @@ export function Toolbar() {
             <span>{status.building ? "building…" : mode}</span>
             <span>t {simTime.toFixed(2)}s</span>
             {status.lastBuildSeconds !== null && <span>build {status.lastBuildSeconds.toFixed(2)}s</span>}
-            <span>{status.backend}</span>
+            <span title={attached ? "Attached to a running script: live edits only" : "Genesis backend"}>
+              {attached ? "attached to script" : status.backend}
+            </span>
           </>
         ) : (
           <span>{connected ? "starting Genesis…" : "disconnected"}</span>

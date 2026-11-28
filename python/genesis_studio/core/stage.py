@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import re
 import uuid
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -101,6 +102,31 @@ def to_genesis_value(value: Any) -> Any:
     return value
 
 
+# Directory of the open project. Relative ``file`` params that exist under it resolve there; anything else is left
+# for Genesis to resolve against its bundled assets.
+_project_dir: Path | None = None
+
+
+def set_project_dir(path: str | Path | None) -> None:
+    global _project_dir
+    _project_dir = Path(path).resolve() if path else None
+
+
+def resolve_file(value: Any) -> Any:
+    if isinstance(value, str) and _project_dir is not None and not Path(value).is_absolute():
+        candidate = _project_dir / value
+        if candidate.exists():
+            return str(candidate)
+    return value
+
+
+def resolved_params(ref: OptionRef) -> dict[str, Any]:
+    params = copy.deepcopy(ref.params)
+    if "file" in params:
+        params["file"] = resolve_file(params["file"])
+    return params
+
+
 def instantiate(ref: OptionRef | None):
     """Build the Genesis option object for ``ref`` (None stays None)."""
     if ref is None:
@@ -108,7 +134,12 @@ def instantiate(ref: OptionRef | None):
     from genesis_studio.core.registry import resolve
 
     cls = resolve(ref.type)
-    return cls(**to_genesis_value(copy.deepcopy(ref.params)))
+    return cls(**to_genesis_value(resolved_params(ref)))
+
+
+def is_stage_morph(ref: OptionRef | None) -> bool:
+    """A USD morph adds a whole stage (several entities) through ``scene.add_stage``."""
+    return ref is not None and ref.type == "morphs.USD"
 
 
 def default_stage() -> Stage:

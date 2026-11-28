@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import contextlib
+import os
 import queue
 import threading
 import time
@@ -27,7 +28,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from genesis_studio.core.commands import LIVE_PARAMS
-from genesis_studio.core.stage import SETTINGS, EntityNode, Stage, instantiate
+from genesis_studio.core.stage import SETTINGS, EntityNode, Stage, instantiate, is_stage_morph
 from genesis_studio.gsapi import geometry
 
 EventFn = Callable[[str, Any], None]
@@ -61,6 +62,8 @@ def diff_stages(old: Stage, new: Stage) -> StageDiff:
         if o.name != n.name:
             return StageDiff(structural=True, reason=f"{o.name} renamed")
         live_keys: set[str] = set()
+        if is_stage_morph(n.morph) and o != n:
+            return StageDiff(structural=True, reason=f"USD stage {n.name} changed")
         for section in ("morph", "material", "surface"):
             structural, keys = _section_diff(o.section(section), n.section(section))
             if structural:
@@ -73,6 +76,10 @@ def diff_stages(old: Stage, new: Stage) -> StageDiff:
         if live_keys:
             d.live.append((n, live_keys))
     return d
+
+
+def _norm(path) -> str | None:
+    return os.path.realpath(path) if isinstance(path, str) else None
 
 
 class Runtime:
@@ -101,6 +108,7 @@ class Runtime:
         self._frame_dirty = True
         self._last_frame_t = 0.0
         self._geometry: tuple[dict, bytes] | None = None
+        self.entity_names: dict[str, list[str]] = {}
 
     # ------------------------------------------------------------------ thread plumbing
     def start(self, timeout: float = 120.0) -> Runtime:
@@ -212,8 +220,12 @@ class Runtime:
         """Make the running scene reflect ``stage``. Resolves to ``{"rebuilt": bool, "reason": str}``."""
         return self.submit(self._sync, stage.clone())
 
-    def control(self, action: str) -> concurrent.futures.Future:
-        return self.submit(self._control, action)
+    def control(self, action: str, steps: int = 1) -> concurrent.futures.Future:
+        return self.submit(self._control, action, steps)
+
+    def entity_state(self, node_id: str) -> concurrent.futures.Future:
+        """Base pose and joint positions of the entities a stage node produced."""
+        return self.submit(self._entity_state, node_id)
 
     def preview_transform(self, entity_name: str, pos, quat) -> concurrent.futures.Future:
         """Move an entity without touching the document (gizmo drag preview)."""
@@ -276,12 +288,15 @@ class Runtime:
                         self.scene.destroy()
                 scene = gs.Scene(**self._scene_kwargs(stage))
                 for node in stage.entities:
-                    scene.add_entity(
-                        morph=instantiate(node.morph),
-                        material=instantiate(node.material),
-                        surface=instantiate(node.surface),
-                        name=node.name,
-                    )
+                    kwargs = {
+                        "morph": instantiate(node.morph),
+                        "material": instantiate(node.material),
+                        "surface": instantiate(node.surface),
+                    }
+                    if is_stage_morph(node.morph):
+                        scene.add_stage(**kwargs)
+                    else:
+                        scene.add_entity(**kwargs, name=node.name)
                 scene.build()
                 self.scene, self.iscene = scene, InteractiveScene(scene)
             else:
@@ -290,7 +305,7 @@ class Runtime:
                 entities_kwargs: dict[str, dict[str, Any]] = {}
                 for node in stage.entities:
                     prev, ent = built_by_id.get(node.id), current.get(node.name)
-                    if prev is not None and ent is not None and prev == node:
+                    if prev is not None and ent is not None and prev == node and not is_stage_morph(node.morph):
                         entities_kwargs[node.name] = {"spec": ent.spec}  # identity => description reused
                     else:
                         entities_kwargs[node.name] = {
@@ -322,11 +337,36 @@ class Runtime:
         self._snapshot = None
         self._live_during_play.clear()
         self.generation += 1
-        nodes = {n.name: (n.id, n.morph.type) for n in stage.entities}
+        self.entity_names = self._map_entities(stage)
+        nodes = {name: (n.id, n.morph.type) for n in stage.entities for name in self.entity_names.get(n.id, [])}
         self._geometry = geometry.extract(self.scene, nodes, self.generation)
         self.on_event("geometry", self._geometry)
         self._emit_status()
         self._maybe_emit_frame(force=True)
+
+    def _map_entities(self, stage: Stage) -> dict[str, list[str]]:
+        """Stage node id -> names of the built entities it produced (a USD stage produces several).
+
+        Entities are built in stage order. A plain entity is found by its name; a USD node owns the run of entities
+        that follow it and were loaded from the same USD file.
+        """
+        built = list(self.scene.entities)
+        out: dict[str, list[str]] = {}
+        i = 0
+        for node in stage.entities:
+            if not is_stage_morph(node.morph):
+                while i < len(built) and built[i].name != node.name:
+                    i += 1
+                out[node.id] = [built[i].name] if i < len(built) else []
+                i += 1
+                continue
+            stage_file = _norm(instantiate(node.morph).file)
+            names = []
+            while i < len(built) and _norm(getattr(getattr(built[i], "morph", None), "file", None)) == stage_file:
+                names.append(built[i].name)
+                i += 1
+            out[node.id] = names
+        return out
 
     def _recover(self) -> None:
         """After a failed build, rebuild the last good stage from scratch so the editor keeps working."""
@@ -343,7 +383,7 @@ class Runtime:
             self.scene = self.iscene = None
             self._emit_status()
 
-    def _control(self, action: str) -> dict[str, Any]:
+    def _control(self, action: str, steps: int = 1) -> dict[str, Any]:
         if self.scene is None:
             raise RuntimeError("Scene is not built")
         if action == "play":
@@ -357,8 +397,9 @@ class Runtime:
             if self.mode == "edit":
                 self._snapshot = self.scene.get_state()
             self.mode = "paused"
-            self.scene.step()
-            self.step_count += 1
+            for _ in range(max(1, int(steps))):
+                self.scene.step()
+                self.step_count += 1
         elif action == "stop":
             self._stop(reapply=True)
         else:
@@ -388,6 +429,24 @@ class Runtime:
         if node.material is not None and "friction" in node.material.params:
             keys.add("material.friction")
         return keys
+
+    def _entity_state(self, node_id: str) -> list[dict[str, Any]]:
+        names = self.entity_names.get(node_id)
+        if names is None:
+            raise KeyError(f"No built entity for node {node_id!r}")
+        out = []
+        for name in names:
+            e = self._entity(name)
+            state: dict[str, Any] = {
+                "entity": name,
+                "pos": [round(float(v), 6) for v in e.get_pos().cpu().numpy().reshape(-1)[:3]],
+                "quat": [round(float(v), 6) for v in e.get_quat().cpu().numpy().reshape(-1)[:4]],
+            }
+            if getattr(e, "n_dofs", 0):
+                state["dofs"] = [round(float(v), 6) for v in e.get_dofs_position().cpu().numpy().reshape(-1)]
+                state["joints"] = [j.name for j in e.joints if j.n_dofs > 0]
+            out.append(state)
+        return out
 
     def _preview_transform(self, entity_name: str, pos, quat) -> None:
         entity = self._entity(entity_name)

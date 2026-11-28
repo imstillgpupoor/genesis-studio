@@ -166,3 +166,31 @@ def test_example_project_builds(runtime):
     header, _ = runtime.geometry_message
     red = next(lk for lk in header["links"] if lk["entity"] == "cube_red")
     assert red["meshes"][0]["color"] == pytest.approx([0.85, 0.25, 0.25])
+
+
+def test_usd_stage_maps_entities_to_node(runtime):
+    from pathlib import Path
+
+    from genesis_studio.core import codegen, project
+    from genesis_studio.core.stage import set_project_dir
+
+    ex = Path(__file__).parent.parent / "examples" / "usd_crates.gstudio"
+    set_project_dir(ex)
+    try:
+        stage = project.load(ex)
+        runtime.call(runtime._sync, stage)
+        crates = stage.entities[1]
+        assert len(runtime.entity_names[crates.id]) == 2
+        assert runtime.entity_names[stage.entities[2].id] == ["box"]
+        header, _ = runtime.geometry_message
+        assert {lk["nodeId"] for lk in header["links"] if lk["morph"] == "morphs.USD"} == {crates.id}
+        states = runtime.call(runtime._entity_state, crates.id)
+        assert len(states) == 2 and all(len(s["pos"]) == 3 for s in states)
+        code = codegen.export_script(stage)
+        assert "scene.add_stage(gs.morphs.USD(file='/" in code  # project-relative file exported as absolute
+        # Changing anything on a USD node rebuilds; a plain entity next to it can still be moved live.
+        moved = stage.clone()
+        moved.entities[2].morph.params["pos"] = [0.0, -0.3, 0.2]
+        assert runtime.call(runtime._sync, moved)["rebuilt"] is False
+    finally:
+        set_project_dir(None)

@@ -8,7 +8,7 @@ Genesis World gives you a fast, differentiable, multiphysics simulator with a Py
 
 ## Try it from source
 
-Needs Python 3.12–3.14, Node 20+, and [uv](https://docs.astral.sh/uv/).
+Needs Python 3.12–3.14, Node 20+, and [uv](https://docs.astral.sh/uv/). The `dev` extra includes USD and MCP support.
 
 ```bash
 uv venv -p 3.12 .venv && uv pip install -e ".[dev]"
@@ -30,6 +30,27 @@ What works today:
 - Edit any Genesis option in an inspector generated from Genesis's own schemas. Fields marked `live` apply instantly. Others rebuild the scene in about 1–3 s.
 - Play, pause, step, and stop (`Space`, `Esc`). Stop returns to the authored state. Undo/redo with `⌘Z`/`⇧⌘Z`.
 - Save to a `.gstudio` folder, or **Export .py** for a standalone Genesis script that rebuilds the same scene.
+- Load USD stages (`scene.add_stage`), from Genesis assets or the project's own `assets/` folder (see `examples/usd_crates.gstudio`).
+
+### Attach to your own script
+
+Keep your training or control loop and add one line after `scene.build()`:
+
+```python
+studio = genesis_studio.attach(scene)   # prints a URL; edits, Pause and Step apply inside scene.step()
+```
+
+The studio shows the live scene. You can pause, step and reset the script's simulation, move objects, and save a `.gstudio` snapshot to edit fully later. See `examples/attach_demo.py`.
+
+### Let an agent drive it (MCP)
+
+`gs-studio mcp` is an MCP server that talks to a running studio, so agents edit through the same undoable command bus you do, and you watch the changes happen in the editor:
+
+```bash
+claude mcp add genesis-studio -- gs-studio mcp
+```
+
+It exposes 20 tools, including `get_scene`, `add_asset`, `set_param`, `move_entity`, `step`, `get_entity_state` and `export_python`. A Claude Code skill is in `skills/genesis-studio/`.
 
 ### Development
 

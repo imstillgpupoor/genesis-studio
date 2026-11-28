@@ -16,7 +16,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6"]
+mcp = ["mcp>=2.3,<3"]
+usd = ["genesis-world[usd]"]
+dev = ["pytest>=8", "ruff>=0.6", "mcp>=2.3,<3", "genesis-world[usd]"]
 
 [project.scripts]
 gs-studio = "genesis_studio.cli:main"

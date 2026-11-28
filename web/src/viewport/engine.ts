@@ -157,7 +157,8 @@ export class ViewportEngine {
       }
       this.links[L.idx] = group;
       this.scene.add(group);
-      if (L.isBase && L.nodeId) this.baseLinkOf.set(L.nodeId, L.idx);
+      // A USD stage is several bodies; it's edited as a unit by rebuilding, so it gets no gizmo.
+      if (L.isBase && L.nodeId && L.morph !== "morphs.USD") this.baseLinkOf.set(L.nodeId, L.idx);
     }
     this.applySelectionHighlight();
     this.attachGizmo();

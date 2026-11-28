@@ -4,7 +4,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from genesis_studio.core.stage import SETTINGS, EntityNode, OptionRef, Stage, python_identifier
+from genesis_studio.core.stage import (
+    SETTINGS,
+    EntityNode,
+    OptionRef,
+    Stage,
+    is_stage_morph,
+    python_identifier,
+    resolved_params,
+)
 
 
 def py_value(value: Any) -> str:
@@ -20,7 +28,8 @@ def py_value(value: Any) -> str:
 
 
 def option_expr(ref: OptionRef) -> str:
-    args = ", ".join(f"{k}={py_value(v)}" for k, v in ref.params.items())
+    # Project-relative files become absolute so the exported script runs from anywhere.
+    args = ", ".join(f"{k}={py_value(v)}" for k, v in resolved_params(ref).items())
     return f"gs.{ref.type}({args})"
 
 
@@ -34,6 +43,8 @@ def add_entity_call(node: EntityNode) -> str:
         parts.append(f"material={option_expr(node.material)}")
     if node.surface is not None:
         parts.append(f"surface={option_expr(node.surface)}")
+    if is_stage_morph(node.morph):
+        return f"scene.add_stage({', '.join(parts)})"  # a USD stage adds one entity per body; it takes no name
     parts.append(f"name={node.name!r}")
     return f"scene.add_entity({', '.join(parts)})"
 

@@ -122,9 +122,14 @@ def test_example_projects_load_and_validate(gs_ready):
     from pathlib import Path
 
     from genesis_studio.core.commands import validate
+    from genesis_studio.core.stage import set_project_dir
 
     examples = sorted(Path(__file__).parent.parent.joinpath("examples").glob("*.gstudio"))
-    assert examples
-    for ex in examples:
-        stage = project.load(ex)
-        validate(stage, [e.id for e in stage.entities])
+    assert len(examples) >= 2
+    try:
+        for ex in examples:
+            set_project_dir(ex)
+            stage = project.load(ex)
+            validate(stage, [e.id for e in stage.entities])
+    finally:
+        set_project_dir(None)

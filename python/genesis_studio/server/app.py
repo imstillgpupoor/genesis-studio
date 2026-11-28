@@ -23,7 +23,7 @@ from aiohttp import WSMsgType, web
 from genesis_studio import __version__
 from genesis_studio.core import codegen, project, registry
 from genesis_studio.core.commands import CommandBus, CommandError, command_from_json
-from genesis_studio.core.stage import default_stage
+from genesis_studio.core.stage import Stage, default_stage, set_project_dir
 from genesis_studio.gsapi.geometry import POSE_FRAME
 from genesis_studio.gsapi.runtime import Runtime
 
@@ -60,17 +60,24 @@ def genesis_assets_dir() -> Path:
 
 
 class StudioSession:
-    def __init__(self, project_path: str | Path | None, backend: str = "cpu", runtime: Runtime | None = None):
+    def __init__(
+        self,
+        project_path: str | Path | None,
+        backend: str = "cpu",
+        runtime: Runtime | None = None,
+        stage: Stage | None = None,
+    ):
         self.project_path = Path(project_path) if project_path else None
-        if self.project_path is not None and project.stage_path(self.project_path).exists():
+        set_project_dir(self.project_path)
+        if stage is None and self.project_path is not None and project.stage_path(self.project_path).exists():
             stage = project.load(self.project_path)
-        else:
-            stage = default_stage()
+        stage = stage or default_stage()
         self.bus = CommandBus(stage)
         self.saved_revision = 0  # a fresh or just-loaded stage is clean until the first edit
         # A runtime passed in (tests, attach mode) is shared: the session uses it but does not close it.
         self._owns_runtime = runtime is None
         self.runtime = runtime or Runtime(backend)
+        self._previous_on_event = self.runtime.on_event
         self.runtime.on_event = self._from_runtime
         self.clients: set[ClientConn] = set()
         self.logs: deque[str] = deque(maxlen=300)
@@ -94,11 +101,13 @@ class StudioSession:
     async def close(self) -> None:
         if self._owns_runtime:
             await asyncio.get_running_loop().run_in_executor(None, self.runtime.close)
+        else:
+            self.runtime.on_event = self._previous_on_event  # a shared runtime outlives this session
 
     # ------------------------------------------------------------------ outbound
     def _from_runtime(self, kind: str, payload: Any) -> None:
         """Called on the runtime thread; hop onto the event loop."""
-        if self.loop is not None:
+        if self.loop is not None and not self.loop.is_closed():
             self.loop.call_soon_threadsafe(self._dispatch_runtime_event, kind, payload)
 
     def _dispatch_runtime_event(self, kind: str, payload: Any) -> None:
@@ -162,7 +171,10 @@ class StudioSession:
         if op in ("undo", "redo"):
             return await self._undo_redo(op)
         if op == "control":
-            return await asyncio.wrap_future(self.runtime.control(msg["action"]))
+            return await asyncio.wrap_future(self.runtime.control(msg["action"], int(msg.get("steps", 1))))
+        if op == "entity_state":
+            node = self._node(msg["id"])
+            return await asyncio.wrap_future(self.runtime.entity_state(node.id))
         if op == "preview_transform":
             name = self.bus.stage.entity(msg["id"]).name
             await asyncio.wrap_future(self.runtime.preview_transform(name, msg["pos"], msg["quat"]))
@@ -215,20 +227,32 @@ class StudioSession:
             self.project_path = Path(path).expanduser()
         if self.project_path is None:
             self.project_path = Path.cwd() / "untitled.gstudio"
+        set_project_dir(self.project_path)
         written = project.save(self.bus.stage, self.project_path)
         self.saved_revision = self.bus.revision
         self.log(f"# saved {written}")
         self.broadcast_stage()
         return {"path": str(written)}
 
+    def _node(self, ref: str):
+        """Find a stage node by id or name."""
+        for e in self.bus.stage.entities:
+            if ref in (e.id, e.name):
+                return e
+        raise KeyError(f"No entity {ref!r}")
+
     def _assets(self) -> dict[str, Any]:
-        root = genesis_assets_dir()
+        """Genesis's bundled assets, plus files under the project's ``assets/`` folder (listed as ``assets/...``)."""
         files = []
+        root = genesis_assets_dir()
         for dirpath, _dirs, names in os.walk(root):
-            for n in names:
-                if n.lower().endswith(ASSET_EXTS):
-                    files.append(str(Path(dirpath, n).relative_to(root)))
-        return {"root": str(root), "files": sorted(files)}
+            files += [str(Path(dirpath, n).relative_to(root)) for n in names if n.lower().endswith(ASSET_EXTS)]
+        project_files = []
+        if self.project_path is not None and (self.project_path / "assets").is_dir():
+            for dirpath, _dirs, names in os.walk(self.project_path / "assets"):
+                project_files += [str(Path(dirpath, n).relative_to(self.project_path))
+                                  for n in names if n.lower().endswith(ASSET_EXTS)]
+        return {"root": str(root), "files": sorted(files), "projectFiles": sorted(project_files)}
 
 
 class ClientConn:

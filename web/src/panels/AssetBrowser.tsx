@@ -14,20 +14,29 @@ function morphForFile(path: string): string | null {
   if (p.endsWith(".urdf")) return "morphs.URDF";
   if (p.endsWith(".xml")) return "morphs.MJCF";
   if (/\.(obj|stl|glb|gltf|ply)$/.test(p)) return "morphs.Mesh";
-  return null; // USD stages come in a later milestone (scene.add_stage)
+  if (/\.(usd|usda|usdc|usdz)$/.test(p)) return "morphs.USD"; // a whole stage: one entity per body
+  return null;
 }
 
 export function AssetBrowser() {
   const connected = useStudio((s) => s.connected);
   const [files, setFiles] = useState<string[]>([]);
+  const [projectFiles, setProjectFiles] = useState<string[]>([]);
   const [filter, setFilter] = useState("");
   useEffect(() => {
-    if (connected) net.request<{ files: string[] }>("assets").then((r) => setFiles(r.files)).catch(() => {});
+    if (!connected) return;
+    net
+      .request<{ files: string[]; projectFiles: string[] }>("assets")
+      .then((r) => {
+        setFiles(r.files);
+        setProjectFiles(r.projectFiles ?? []);
+      })
+      .catch(() => {});
   }, [connected]);
   const shown = useMemo(() => {
     const f = filter.toLowerCase();
-    return files.filter((p) => morphForFile(p) && (!f || p.toLowerCase().includes(f))).slice(0, 300);
-  }, [files, filter]);
+    return [...projectFiles, ...files].filter((p) => morphForFile(p) && (!f || p.toLowerCase().includes(f))).slice(0, 300);
+  }, [files, projectFiles, filter]);
 
   return (
     <div className="panel-body assets">
