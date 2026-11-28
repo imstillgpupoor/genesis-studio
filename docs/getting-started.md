@@ -5,7 +5,9 @@
 You need Python 3.12–3.14, Node 20+, and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-uv venv -p 3.12 .venv && uv pip install -e ".[dev]"
+uv venv -p 3.12 .venv
+uv pip install torch      # Genesis needs PyTorch; pick the CPU/CUDA build you want
+uv pip install -e ".[dev]"
 (cd web && npm install && npm run build)
 ```
 

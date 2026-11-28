@@ -5,7 +5,9 @@ Thanks for helping. Genesis Studio is Apache-2.0 and is meant to be a foundation
 ## Developer setup
 
 ```bash
-uv venv -p 3.12 .venv && uv pip install -e ".[dev]"
+uv venv -p 3.12 .venv
+uv pip install torch      # Genesis needs PyTorch; pick the CPU/CUDA build you want
+uv pip install -e ".[dev]"
 (cd web && npm install && npm run build)
 .venv/bin/python -m pytest          # Python: core, runtime, server, attach, MCP, extensions
 .venv/bin/ruff check python tests examples

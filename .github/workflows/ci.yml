@@ -34,7 +34,10 @@ jobs:
         with:
           name: web_dist
           path: python/genesis_studio/web_dist
-      - run: uv venv -p 3.12 .venv && uv pip install -e ".[dev]"
+      - run: uv venv -p 3.12 .venv
+      # genesis-world needs PyTorch but leaves the build (CPU / CUDA) to the user; CI uses CPU wheels.
+      - run: uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: uv pip install -e ".[dev]"
       - run: .venv/bin/ruff check python tests examples
       - run: .venv/bin/python -m pytest
       - run: .venv/bin/mkdocs build

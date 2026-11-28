@@ -11,7 +11,9 @@ Genesis World gives you a fast, differentiable, multiphysics simulator with a Py
 Needs Python 3.12–3.14, Node 20+, and [uv](https://docs.astral.sh/uv/). The `dev` extra includes USD and MCP support.
 
 ```bash
-uv venv -p 3.12 .venv && uv pip install -e ".[dev]"
+uv venv -p 3.12 .venv
+uv pip install torch      # Genesis needs PyTorch; pick the CPU/CUDA build you want
+uv pip install -e ".[dev]"
 ```
 
 ```bash
