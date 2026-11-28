@@ -44,6 +44,12 @@ def test_mcp_tools_drive_the_studio(runtime):
             code = await client.request("export_python")
             assert "crate = scene.add_entity(gs.morphs.Box(" in code["code"] and "friction=0.9" in code["code"]
 
+            await call("run_command", name="macro", args={"label": "two", "commands": [
+                {"name": "add_entity", "args": {"morph": {"type": "morphs.Sphere", "params": {"radius": 0.03}}}},
+                {"name": "add_entity", "args": {"morph": {"type": "morphs.Sphere", "params": {"radius": 0.03}}}},
+            ]})
+            assert [e["name"] for e in client.stage["stage"]["entities"]][-2:] == ["sphere", "sphere_1"]
+            await call("undo")
             fields = await call("describe_option_type", type_key="materials.Rigid")
             assert fields  # rendered tool result
             await call("undo")

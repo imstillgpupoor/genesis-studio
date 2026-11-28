@@ -1,0 +1,17 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "__DIST_NAME__"
+version = "0.1.0"
+description = "__TITLE__, built on Genesis Studio"
+requires-python = ">=3.12"
+# Pin the Genesis Studio core your distribution is tested against, plus the extensions it ships.
+dependencies = ["genesis-studio>=0.1.0.dev0,<0.2"]
+
+[project.scripts]
+__DIST_NAME__ = "__PACKAGE__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/__PACKAGE__"]

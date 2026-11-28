@@ -22,10 +22,11 @@ from aiohttp import WSMsgType, web
 
 from genesis_studio import __version__
 from genesis_studio.core import codegen, project, registry
-from genesis_studio.core.commands import CommandBus, CommandError, command_from_json
+from genesis_studio.core.commands import Command, CommandBus, CommandError, command_from_json
 from genesis_studio.core.stage import Stage, default_stage, set_project_dir
 from genesis_studio.gsapi.geometry import POSE_FRAME
 from genesis_studio.gsapi.runtime import Runtime
+from genesis_studio.sdk.extension import Distribution, Extension, ExtensionContext, check_extension
 
 WEB_DIST = Path(__file__).resolve().parent.parent / "web_dist"
 SESSION = web.AppKey("session", object)
@@ -66,6 +67,8 @@ class StudioSession:
         backend: str = "cpu",
         runtime: Runtime | None = None,
         stage: Stage | None = None,
+        extensions: list[Extension] | None = None,
+        distribution: Distribution | None = None,
     ):
         self.project_path = Path(project_path) if project_path else None
         set_project_dir(self.project_path)
@@ -85,6 +88,22 @@ class StudioSession:
         self.lock = asyncio.Lock()
         self.ready = False
         self.startup_error: str | None = None
+        self.distribution = distribution
+        self.extensions: dict[str, ExtensionContext] = {}
+        for ext in extensions or []:
+            self._activate(ext)
+
+    def _activate(self, ext: Extension) -> None:
+        try:
+            check_extension(ext)
+            if ext.id in self.extensions:
+                raise ValueError(f"duplicate extension id {ext.id!r}")
+            ctx = ExtensionContext(ext, self)
+            ext.activate(ctx)
+            self.extensions[ext.id] = ctx
+            self.logs.append(f"# extension {ext.id} {ext.version} loaded")
+        except Exception as e:  # noqa: BLE001 - one broken extension must not take the studio down
+            self.logs.append(f"# ERROR: extension {getattr(ext, 'id', ext)!r} failed to load: {e}")
 
     # ------------------------------------------------------------------ lifecycle
     async def start(self) -> None:
@@ -99,6 +118,11 @@ class StudioSession:
             self.error(f"Startup failed: {e}")
 
     async def close(self) -> None:
+        for ctx in self.extensions.values():
+            try:
+                ctx.extension.deactivate()
+            finally:
+                ctx.dispose()
         if self._owns_runtime:
             await asyncio.get_running_loop().run_in_executor(None, self.runtime.close)
         else:
@@ -119,6 +143,7 @@ class StudioSession:
             self._broadcast_bytes(blob)
         elif kind == "status":
             self._broadcast_json({"type": "status", **payload})
+            self._notify("status", payload)
         elif kind == "log":
             self.log(payload)
         elif kind == "error":
@@ -152,10 +177,26 @@ class StudioSession:
 
     def broadcast_stage(self) -> None:
         self._broadcast_json(self.stage_message())
+        self._notify("stage", None)
+
+    def _notify(self, event: str, payload: Any) -> None:
+        for ctx in self.extensions.values():
+            for handler in ctx.listeners.get(event, []):
+                try:
+                    handler(self.bus.stage.clone() if event == "stage" else payload)
+                except Exception as e:  # noqa: BLE001
+                    self.error(f"extension {ctx.id}: {event} handler failed: {e}")
+
+    def branding(self) -> dict[str, Any]:
+        d = self.distribution
+        if d is None:
+            return {"name": "Genesis Studio", "accent": None, "logo": None, "tagline": ""}
+        return {"name": d.name, "accent": d.accent, "logo": "/branding/logo" if d.logo else None, "tagline": d.tagline}
 
     def hello(self, client: ClientConn) -> None:
         client.send(dumps({"type": "hello", "version": __version__, "logs": list(self.logs),
-                                "startupError": self.startup_error}))
+                                "startupError": self.startup_error, "branding": self.branding(),
+                                "extensions": [ctx.manifest() for ctx in self.extensions.values()]}))
         client.send(dumps(self.stage_message()))
         client.send(dumps({"type": "status", **self.runtime.status()}))
         geom = self.runtime.geometry_message
@@ -167,7 +208,13 @@ class StudioSession:
     async def handle(self, msg: dict[str, Any]) -> Any:
         op = msg.get("op")
         if op == "command":
-            return await self._command(msg["name"], msg.get("args", {}))
+            return await self.execute(command_from_json(msg["name"], msg.get("args", {})))
+        if isinstance(op, str) and "/" in op:
+            ext_id, name = op.split("/", 1)
+            ctx = self.extensions.get(ext_id)
+            if ctx is None:
+                raise KeyError(f"No extension {ext_id!r}")
+            return await ctx.call_op(name, msg.get("args", {}))
         if op in ("undo", "redo"):
             return await self._undo_redo(op)
         if op == "control":
@@ -193,9 +240,10 @@ class StudioSession:
                     "filename": f"{title}.py"}
         raise ValueError(f"Unknown op {op!r}")
 
-    async def _command(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+    async def execute(self, command: Command) -> dict[str, Any]:
+        """Run a command through the bus and sync the scene; on a runtime failure the command is rolled back."""
         async with self.lock:
-            entry = self.bus.execute(command_from_json(name, args))
+            entry = self.bus.execute(command)
             try:
                 result = await asyncio.wrap_future(self.runtime.sync(self.bus.stage))
             except Exception as e:
@@ -333,11 +381,36 @@ async def index(_request: web.Request) -> web.StreamResponse:
     )
 
 
+async def extension_file(request: web.Request) -> web.StreamResponse:
+    """Serve files that live next to an extension's panel scripts (no directory traversal)."""
+    session: StudioSession = request.app[SESSION]
+    ctx = session.extensions.get(request.match_info["ext"])
+    filename = request.match_info["file"]
+    if ctx is None or "/" in filename or "\\" in filename or filename.startswith("."):
+        raise web.HTTPNotFound()
+    for folder in ctx.asset_dirs():
+        path = (folder / filename).resolve()
+        if path.parent == folder and path.is_file():
+            ctype = "text/javascript" if path.suffix in (".js", ".mjs") else None
+            return web.FileResponse(path, headers={"Cache-Control": "no-cache",
+                                                   **({"Content-Type": ctype} if ctype else {})})
+    raise web.HTTPNotFound()
+
+
+async def branding_logo(request: web.Request) -> web.StreamResponse:
+    d = request.app[SESSION].distribution
+    if d is None or d.logo is None or not Path(d.logo).is_file():
+        raise web.HTTPNotFound()
+    return web.FileResponse(d.logo)
+
+
 def make_app(session: StudioSession) -> web.Application:
     app = web.Application()
     app[SESSION] = session
     app.router.add_get("/", index)
     app.router.add_get("/ws", ws_handler)
+    app.router.add_get("/ext/{ext}/{file}", extension_file)
+    app.router.add_get("/branding/logo", branding_logo)
     if (WEB_DIST / "assets").exists():
         app.router.add_static("/assets", WEB_DIST / "assets")
 

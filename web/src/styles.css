@@ -51,6 +51,7 @@ button.link { background: none; border: none; color: var(--accent); padding: 4px
 /* panels */
 .left { grid-area: left; display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); border-right: 1px solid var(--line); min-height: 0; }
 .right { grid-area: right; border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.inspector-region { flex: 1; }
 .center { grid-area: center; display: grid; grid-template-rows: minmax(0, 1fr) 170px; min-width: 0; min-height: 0; }
 .panel { background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
 .asset-panel { border-top: 1px solid var(--line); }
@@ -121,3 +122,23 @@ button.link { background: none; border: none; color: var(--accent); padding: 4px
 .badge { font-size: 9.5px; padding: 0 4px; border-radius: 3px; line-height: 14px; flex: none; }
 .badge.live { color: var(--live); border: 1px solid #2f5a3a; }
 .badge.rebuild { color: var(--muted); }
+
+/* panel tabs */
+.panel-title.tabs { display: flex; gap: 2px; padding: 0 6px; }
+.tab { background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 6px 8px; color: var(--muted);
+       font-size: 11px; letter-spacing: .07em; text-transform: uppercase; }
+.tab.on { color: var(--text); border-bottom-color: var(--accent); }
+.brand { display: flex; align-items: center; gap: 6px; }
+.brand .logo { width: 18px; height: 18px; }
+
+/* extension panels: classes extension authors can use */
+.ext-panel { padding: 0; }
+.ext-error { color: var(--danger); padding: 10px; }
+.gs-ext-pad { padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+.gs-kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; font-family: var(--mono); font-size: 11.5px; }
+.gs-kv dt { color: var(--muted); }
+.gs-kv dd { margin: 0; }
+.gs-table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11.5px; }
+.gs-table th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--line); padding: 3px 4px; }
+.gs-table td { padding: 3px 4px; border-bottom: 1px solid #1c2028; }
+.gs-button { align-self: flex-start; }

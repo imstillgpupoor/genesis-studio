@@ -41,6 +41,7 @@ class StudioClient:
         self.stage: dict[str, Any] | None = None
         self.status: dict[str, Any] | None = None
         self.logs: list[str] = []
+        self.extensions: list[dict[str, Any]] = []
         self._http: aiohttp.ClientSession | None = None
         self._ws: aiohttp.ClientWebSocketResponse | None = None
         self._reader: asyncio.Task | None = None
@@ -81,6 +82,7 @@ class StudioClient:
                         fut.set_exception(StudioError(data.get("error", "request failed")))
             elif kind == "hello":
                 self.logs = list(data.get("logs", []))[-50:]
+                self.extensions = data.get("extensions", [])
             elif kind == "stage":
                 self.stage = data
             elif kind == "status":
@@ -309,6 +311,24 @@ def build_server(client: StudioClient):
     async def export_python() -> str:
         """A standalone Genesis World script that rebuilds the current scene without Studio."""
         return (await client.request("export_python"))["code"]
+
+    @server.tool()
+    async def list_extensions() -> list:
+        """Installed studio extensions with their ops, commands, panels and toolbar actions."""
+        await client.current_stage()
+        return client.extensions
+
+    @server.tool()
+    async def call_extension_op(op: str, args: dict | None = None) -> Any:
+        """Call an extension op by full name, e.g. 'genesis.scene-stats/stats' (see list_extensions)."""
+        if "/" not in op:
+            raise StudioError("op must be '<extension id>/<op>'")
+        return await client.request(op, args=args or {})
+
+    @server.tool()
+    async def run_command(name: str, args: dict | None = None) -> Any:
+        """Run an undoable command by name, e.g. an extension command 'genesis.scatter.scatter' with {"count": 5}."""
+        return await client.request("command", name=name, args=args or {})
 
     @server.tool()
     async def recent_console(lines: int = 20) -> list:

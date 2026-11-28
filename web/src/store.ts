@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { net } from "./net";
+import type { Branding, ExtManifest } from "./extensions";
 import type { EntityNode, GeometryHeader, History, OptionDescription, RuntimeStatus, Stage } from "./types";
 
 export interface LogLine {
@@ -23,6 +24,8 @@ interface StudioState {
   gizmoMode: "translate" | "rotate";
   gizmoSpace: "world" | "local";
   schemas: Record<string, OptionDescription | "loading">;
+  extensions: ExtManifest[];
+  branding: Branding | null;
   select: (id: string | null, link?: number | null) => void;
   log: (text: string, kind?: LogLine["kind"]) => void;
   describe: (type: string) => void;
@@ -47,6 +50,8 @@ export const useStudio = create<StudioState>((set, get) => ({
   gizmoMode: "translate",
   gizmoSpace: "world",
   schemas: {},
+  extensions: [],
+  branding: null,
   select: (id, link = null) => set({ selection: id, selectedLink: link }),
   log: (text, kind = "py") => set((s) => ({ logs: [...s.logs.slice(-MAX_LOGS + 1), { text, kind }] })),
   describe: (type) => {
@@ -70,6 +75,8 @@ export function handleServerMessage(msg: any) {
     case "hello":
       useStudio.setState({
         version: msg.version,
+        extensions: msg.extensions ?? [],
+        branding: msg.branding ?? null,
         logs: (msg.logs as string[]).map((t) => ({ text: t, kind: t.startsWith("# ERROR") ? "error" : "py" })),
       });
       if (msg.startupError) s.log(msg.startupError, "error");

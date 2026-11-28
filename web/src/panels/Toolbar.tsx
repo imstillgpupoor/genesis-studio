@@ -1,3 +1,4 @@
+import { net } from "../net";
 import { actions, useStudio } from "../store";
 
 export function Toolbar() {
@@ -13,10 +14,16 @@ export function Toolbar() {
   const busy = !status || status.building;
   const name = project ? project.split("/").filter(Boolean).pop() : "untitled";
   const attached = status?.backend === "attached";
+  const extensions = useStudio((s) => s.extensions);
+  const branding = useStudio((s) => s.branding);
+  const extActions = extensions.flatMap((e) => e.actions);
 
   return (
     <header className="toolbar">
-      <div className="brand">Genesis Studio</div>
+      <div className="brand">
+        {branding?.logo && <img src={branding.logo} alt="" className="logo" />}
+        {branding?.name ?? "Genesis Studio"}
+      </div>
       <div className="project" title={project ?? "Not saved yet"}>{name}{dirty ? " •" : ""}</div>
       <div className="group">
         <button onClick={actions.save} title="Save (⌘S)">Save</button>
@@ -45,6 +52,16 @@ export function Toolbar() {
           ■ {attached ? "Reset" : "Stop"}
         </button>
       </div>
+      {extActions.length > 0 && (
+        <div className="group">
+          {extActions.map((a) => (
+            <button key={a.op + a.id} title={a.tooltip || a.label} disabled={busy}
+              onClick={() => net.request(a.op, { args: a.args }).catch(() => {})}>
+              {a.label}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="status">
         <span className={`dot ${connected ? "ok" : "bad"}`} />
         {status ? (

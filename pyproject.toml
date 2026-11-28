@@ -23,6 +23,11 @@ dev = ["pytest>=8", "ruff>=0.6", "mcp>=2.3,<3", "genesis-world[usd]"]
 [project.scripts]
 gs-studio = "genesis_studio.cli:main"
 
+# Reference extensions ship as regular entry points, like any third-party extension would.
+[project.entry-points."genesis_studio.extensions"]
+scene_stats = "genesis_studio.ext.scene_stats:SceneStats"
+scatter = "genesis_studio.ext.scatter:Scatter"
+
 [tool.hatch.build.targets.wheel]
 packages = ["python/genesis_studio"]
 # The built web client is gitignored but must ship inside the wheel.
@@ -42,3 +47,5 @@ known-first-party = ["genesis_studio"]
 [tool.ruff.lint.per-file-ignores]
 # Tests exec exported scripts and assert that broken builds raise.
 "tests/*" = ["S101", "S102", "B017"]
+# Template placeholders become real names when rendered by `gs-studio new-extension`.
+"python/genesis_studio/templates/**" = ["N999", "INP001"]

@@ -226,6 +226,35 @@ class SetTransform(Command):
         return [self.node_id]
 
 
+@dataclass
+class Macro(Command):
+    """Several commands applied, undone and redone as one step (e.g. an extension's "scatter 10 boxes")."""
+
+    commands: list[Command]
+    label: str = "Edit"
+
+    def do(self, stage):
+        done = []
+        try:
+            for c in self.commands:
+                c.do(stage)
+                done.append(c)
+        except Exception:
+            for c in reversed(done):
+                c.undo(stage)
+            raise
+
+    def undo(self, stage):
+        for c in reversed(self.commands):
+            c.undo(stage)
+
+    def to_python(self, stage):
+        return "\n".join(c.to_python(stage) for c in self.commands)
+
+    def touched(self):
+        return [i for c in self.commands for i in c.touched()]
+
+
 def validate(stage: Stage, node_ids: list[str]) -> None:
     """Instantiate the Genesis options of the touched entities and settings so invalid edits fail fast."""
     for key in list(stage.settings):
@@ -310,8 +339,30 @@ class CommandBus:
             fn(kind, entry)
 
 
+# Commands contributed by extensions: name -> factory(args) -> Command.
+COMMAND_FACTORIES: dict[str, Callable[[dict[str, Any]], Command]] = {}
+
+
+def register_command(name: str, factory: Callable[[dict[str, Any]], Command]) -> None:
+    if name in COMMAND_FACTORIES or name in BUILTIN_COMMANDS:
+        raise CommandError(f"Command {name!r} is already registered")
+    COMMAND_FACTORIES[name] = factory
+
+
+def unregister_command(name: str) -> None:
+    COMMAND_FACTORIES.pop(name, None)
+
+
+BUILTIN_COMMANDS = ("add_entity", "remove_entity", "rename_entity", "set_param", "set_transform", "macro")
+
+
 def command_from_json(name: str, args: dict[str, Any]) -> Command:
-    """Wire format -> Command. The single place the UI (and later MCP) names commands."""
+    """Wire format -> Command. The single place the UI, MCP and extensions name commands."""
+    if name in COMMAND_FACTORIES:
+        return COMMAND_FACTORIES[name](args)
+    if name == "macro":
+        cmds = [command_from_json(c["name"], c.get("args", {})) for c in args["commands"]]
+        return Macro(cmds, args.get("label", "Edit"))
     if name == "add_entity":
         node = EntityNode(
             name=args.get("name") or args["morph"]["type"].split(".")[-1].lower(),

@@ -50,7 +50,21 @@ The studio shows the live scene. You can pause, step and reset the script's simu
 claude mcp add genesis-studio -- gs-studio mcp
 ```
 
-It exposes 20 tools, including `get_scene`, `add_asset`, `set_param`, `move_entity`, `step`, `get_entity_state` and `export_python`. A Claude Code skill is in `skills/genesis-studio/`.
+It exposes 23 tools, including `get_scene`, `add_asset`, `set_param`, `move_entity`, `step`, `get_entity_state` and `export_python`. A Claude Code skill is in `skills/genesis-studio/`.
+
+### Extend it, or ship your own sim on top
+
+Extensions are pip packages that register under the `genesis_studio.extensions` entry point. They can add ops, undoable commands, web panels and toolbar actions, using only the stable `genesis_studio.sdk` API:
+
+```bash
+gs-studio new-extension "acme tools"        # template with an op, a command, a panel, an action and a test
+```
+
+```bash
+gs-studio new-distribution "acme sim"       # your own branded app: name, accent, logo, chosen extensions
+```
+
+Two reference extensions ship in the box and use only the public SDK: **Scene stats** (a panel) and **Scatter** (a toolbar action that adds objects in one undo step). Test an extension with `genesis_studio.sdk.testing.ExtensionHarness`, which runs it against a real headless studio.
 
 ### Development
 

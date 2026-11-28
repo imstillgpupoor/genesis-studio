@@ -1,0 +1,20 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "__DIST_NAME__"
+version = "0.1.0"
+description = "__TITLE__: a Genesis Studio extension"
+requires-python = ">=3.12"
+dependencies = ["genesis-studio>=0.1.0.dev0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+# This line is what makes Genesis Studio find the extension.
+[project.entry-points."genesis_studio.extensions"]
+__PACKAGE__ = "__PACKAGE__:__CLASS__"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/__PACKAGE__"]

@@ -213,7 +213,7 @@ Lessons that changed the code:
 
 **Remaining for v0.1:**
 - ✅ **M2 (done 2026-11-27):** attach mode (`genesis_studio.attach(scene)`: an `AttachedRuntime` does its Genesis work inside the script's `scene.step()` through a pre-step callback, vetoes steps to pause, refuses structural edits, and snapshots minimal option params), MCP server (`gs-studio mcp`, 20 tools over the studio WebSocket, verified over stdio with the MCP client SDK), USD stages (`scene.add_stage`, mapped back to stage nodes by USD file), project-relative assets, and a Claude Code skill.
-- **M3:** extension SDK (`stable` subset, Python entry points plus web panels) and `new-extension` / `new-distribution` templates.
+- ✅ **M3 (done 2026-11-27):** extension SDK 1.0 (`genesis_studio.sdk`: `Extension`, `ExtensionContext` with ops, commands, panels, actions, events, `execute`, provisional `with_scene`; `Macro` command; web panel API in `sdk/web-api.d.ts`), entry-point discovery, `Distribution` branding (`run(DISTRIBUTION)`), `new-extension` / `new-distribution` templates, `ExtensionHarness` for testing, two reference extensions, and MCP tools for extensions. Verified by installing a generated extension plus distribution and running both in the browser.
 - **M4:** dockable layout (dockview), compressed glTF geometry, import options (fixed base, convexify, scale) in an add dialog, 2 more sample projects, docs site, CONTRIBUTING/DCO, PyPI packaging, and CI.
 - **Still to check:** CUDA/Linux runs, and multi-client editing (works by design, but untested).
 

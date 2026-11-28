@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { ExtPanel, applyBranding, panelsAt } from "./extensions";
 import { AssetBrowser } from "./panels/AssetBrowser";
 import { Console } from "./panels/Console";
 import { Inspector } from "./panels/Inspector";
@@ -41,31 +42,55 @@ function useShortcuts() {
   }, []);
 }
 
+/** A panel region with tabs: the core panel first, then any extension panels docked there. */
+function Region({ className, tabs }: { className: string; tabs: { key: string; title: ReactNode; body: ReactNode }[] }) {
+  const [active, setActive] = useState(tabs[0]?.key);
+  const current = tabs.find((t) => t.key === active) ?? tabs[0];
+  return (
+    <div className={`panel ${className}`}>
+      <div className="panel-title tabs">
+        {tabs.map((t) => (
+          <button key={t.key} className={`tab ${t.key === current?.key ? "on" : ""}`} onClick={() => setActive(t.key)}>
+            {t.title}
+          </button>
+        ))}
+      </div>
+      {current?.body}
+    </div>
+  );
+}
+
+function extTabs(location: "left" | "right" | "bottom") {
+  const extensions = useStudio.getState().extensions;
+  return panelsAt(extensions, location).map(({ ext, panel }) => ({
+    key: `${ext}/${panel.id}`,
+    title: panel.title,
+    body: <ExtPanel ext={ext} panel={panel} />,
+  }));
+}
+
 export function App() {
   useShortcuts();
+  const extensions = useStudio((s) => s.extensions);
+  const branding = useStudio((s) => s.branding);
+  useEffect(() => applyBranding(branding), [branding]);
+  const k = extensions.map((e) => e.id).join(",");
   return (
     <div className="app">
       <Toolbar />
       <aside className="left">
-        <div className="panel stage-panel">
-          <div className="panel-title">Stage</div>
-          <StageTree />
-        </div>
-        <div className="panel asset-panel">
-          <div className="panel-title">Add</div>
-          <AssetBrowser />
-        </div>
+        <Region key={`stage${k}`} className="stage-panel" tabs={[{ key: "stage", title: "Stage", body: <StageTree /> }]} />
+        <Region key={`add${k}`} className="asset-panel"
+          tabs={[{ key: "add", title: "Add", body: <AssetBrowser /> }, ...extTabs("left")]} />
       </aside>
       <main className="center">
         <Viewport />
-        <div className="panel console-panel">
-          <div className="panel-title">Console <span className="muted">· every edit as Genesis Python</span></div>
-          <Console />
-        </div>
+        <Region key={`console${k}`} className="console-panel"
+          tabs={[{ key: "console", title: "Console", body: <Console /> }, ...extTabs("bottom")]} />
       </main>
-      <aside className="right panel">
-        <div className="panel-title">Inspector</div>
-        <Inspector />
+      <aside className="right">
+        <Region key={`inspector${k}`} className="inspector-region"
+          tabs={[{ key: "inspector", title: "Inspector", body: <Inspector /> }, ...extTabs("right")]} />
       </aside>
     </div>
   );
