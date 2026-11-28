@@ -42,7 +42,7 @@ All colours are authored in OKLCH (perceptually uniform), and the build checks W
 | `axis.x/y/z` | | | gizmo, vector fields, HUD |
 | `viewport.*` | drafting grid, porcelain robots, earth-tone bodies | blueprint grid, graphite robots | 3D scene |
 
-In the viewport, robots (articulated entities) render in porcelain (graphite on Vellum). Single bodies cycle through five muted earth tones: clay, sage, steel, sand and plum. Colours a scene authored itself are kept. The selection is drawn like a redline: a faint sodium wash plus inked creases (edges sharper than 28°), so the shape stays legible.
+In the viewport, robots (articulated entities) render in porcelain (graphite on Vellum). Single bodies cycle through five muted earth tones: clay, sage, steel, sand and plum. Colours a scene authored itself are kept. The selection is drawn like a redline: a faint sodium wash, a silhouette contour (an inverted hull pushed 3.5 mm out along the normals, so smooth shapes get an outline too), and inked creases (edges sharper than 28°). The shape stays legible instead of being flooded with colour.
 
 ## Space and size
 
