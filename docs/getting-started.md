@@ -23,6 +23,7 @@ Your browser opens the editor. The first build on a machine compiles Genesis ker
 
 | Sample | Shows |
 |---|---|
+| `examples/tiago_dual.gstudio` (+ `tiago_dual_demo.py`) | A mobile bimanual robot (PAL TIAGo Dual) driven by a scripted control loop in attach mode |
 | `examples/franka_cubes.gstudio` | MJCF robot, materials and surface colors |
 | `examples/ur5e_tabletop.gstudio` | Fixed table, a mesh (with automatic convex decomposition), a cylinder |
 | `examples/go2_quadruped.gstudio` | A URDF quadruped and a smaller time step |

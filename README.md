@@ -2,19 +2,30 @@
 
 **The open-source studio and scene editor for [Genesis World](https://github.com/Genesis-Embodied-AI/genesis-world). Start here to build your own Isaac Sim alternative.**
 
-> **Status: early development (P1, milestone 1).** The editor core works from source: stage tree, inspector, gizmos, undo/redo, play/stop, save, and Python export. It is not on PyPI yet. See [PLAN.md](PLAN.md) for the roadmap.
+[![CI](https://github.com/imstillgpupoor/genesis-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/imstillgpupoor/genesis-studio/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-Genesis World gives you a fast, differentiable, multiphysics simulator with a Python API. Genesis Studio adds the editor that has been missing: import a robot, lay out a scene, press Play, tune it, record it. Every click is also a line of Python you can keep.
+![TIAGo Dual, a mobile bimanual robot, driving to a bench and reaching with both arms in Genesis Studio](docs/media/tiago-dual-demo.gif)
 
-## Try it from source
+<sub>PAL Robotics' TIAGo Dual, controlled by a plain Genesis loop (`examples/tiago_dual_demo.py`) with the studio attached. Recorded in real time with `scripts/capture_demo.py`.</sub>
 
-Needs Python 3.12–3.14, Node 20+, and [uv](https://docs.astral.sh/uv/). The `dev` extra includes USD and MCP support.
+Genesis World gives you a fast, differentiable, multiphysics simulator with a Python API. Genesis Studio adds the editor around it: import a robot, lay out a scene, press Play, tune it, and keep going in Python. Every click is also a line of Genesis code.
+
+> **Status: pre-release (`0.1.0.dev0`).** The editor core, attach mode, agent (MCP) server, extension SDK and design system all work and are tested. It's been run on macOS (CPU and Metal); CUDA/Linux hasn't been validated yet, and it isn't on PyPI. See [PLAN.md](PLAN.md) for the roadmap.
+
+## Quick start
+
+You need Python 3.12–3.14, Node 20+, and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-uv venv -p 3.12 .venv
-uv pip install torch      # Genesis needs PyTorch; pick the CPU/CUDA build you want
-uv pip install -e ".[dev]"
+git clone https://github.com/imstillgpupoor/genesis-studio && cd genesis-studio
 ```
+
+```bash
+uv venv -p 3.12 .venv && uv pip install torch && uv pip install -e ".[dev]"
+```
+
+Genesis needs PyTorch but leaves the build to you; pick the CPU or CUDA wheel you want. The `dev` extra adds USD, MCP and the test tools.
 
 ```bash
 (cd web && npm install && npm run build)
@@ -24,80 +35,76 @@ uv pip install -e ".[dev]"
 .venv/bin/gs-studio examples/franka_cubes.gstudio
 ```
 
-This opens the editor in your browser (add `--no-browser` on a remote machine and forward the port; `--backend gpu` for CUDA/Metal). The first build on a machine compiles Genesis kernels and takes up to a minute; later builds take a couple of seconds.
+The editor opens in your browser. On a remote machine, add `--no-browser` and forward the port (`ssh -L 8765:localhost:8765 host`); use `--backend gpu` for CUDA or Metal. The first build on a machine compiles Genesis kernels and can take a minute; later builds take a couple of seconds.
 
-What works today:
-- Add robots and objects from Genesis's bundled assets (URDF, MJCF, meshes) or primitives.
-- Select in the viewport or tree. Move and rotate with the gizmo (`W`/`E`, `X` for world/local, `F` to focus).
-- Edit any Genesis option in an inspector generated from Genesis's own schemas. Fields marked `live` apply instantly. Others rebuild the scene in about 1–3 s.
-- Play, pause, step, and stop (`Space`, `Esc`). Stop returns to the authored state. Undo/redo with `⌘Z`/`⇧⌘Z`.
-- Save to a `.gstudio` folder, or **Export .py** for a standalone Genesis script that rebuilds the same scene.
-- Load USD stages (`scene.add_stage`), from Genesis assets or the project's own `assets/` folder (see `examples/usd_crates.gstudio`).
-- Arrange the workspace: every panel is dockable (drag tabs to split or regroup), and the layout is remembered.
-- Import options (fixed base, scale, convexify…) come from each format's Genesis schema.
-
-- Two themes from one token set: **Cyanotype** (dark, default) and **Vellum** (light). See the [design system](docs/design-system.md).
-
-Full docs: `.venv/bin/mkdocs serve`, then open http://127.0.0.1:8000 (sources in `docs/`).
-
-### Attach to your own script
-
-Keep your training or control loop and add one line after `scene.build()`:
-
-```python
-studio = genesis_studio.attach(scene)   # prints a URL; edits, Pause and Step apply inside scene.step()
-```
-
-The studio shows the live scene. You can pause, step and reset the script's simulation, move objects, and save a `.gstudio` snapshot to edit fully later. See `examples/attach_demo.py`.
-
-### Let an agent drive it (MCP)
-
-`gs-studio mcp` is an MCP server that talks to a running studio, so agents edit through the same undoable command bus you do, and you watch the changes happen in the editor:
+To see the robot in the GIF above:
 
 ```bash
-claude mcp add genesis-studio -- gs-studio mcp
+.venv/bin/python examples/tiago_dual_demo.py
 ```
 
-It exposes 23 tools, including `get_scene`, `add_asset`, `set_param`, `move_entity`, `step`, `get_entity_state` and `export_python`. A Claude Code skill is in `skills/genesis-studio/`.
+## What you can do
 
-### Extend it, or ship your own sim on top
+| | |
+|---|---|
+| ![Cyanotype theme](docs/media/studio-cyanotype.png) | ![Vellum theme](docs/media/studio-vellum.png) |
 
-Extensions are pip packages that register under the `genesis_studio.extensions` entry point. They can add ops, undoable commands, web panels and toolbar actions, using only the stable `genesis_studio.sdk` API:
+**Build scenes**
+- Add robots and objects from Genesis's bundled assets or your project's `assets/` folder: URDF, MJCF, meshes, and USD stages. Import options (fixed base, scale, convexify, …) come from each format's Genesis schema.
+- Select in the viewport or the stage tree; move and rotate with the gizmo. Keys: `W`/`E` move/rotate, `X` world/local, `F` frame, `1`/`3`/`7`/`0` front/side/top/perspective.
+- Edit any Genesis option in an inspector generated from Genesis's own option classes, with Genesis's docstrings as tooltips. Fields marked **live** apply instantly; others rebuild the scene in about 1–3 s.
+- Undo and redo everything (`⌘Z` / `⇧⌘Z`). Dock panels however you like; the layout is remembered.
 
-```bash
-gs-studio new-extension "acme tools"        # template with an op, a command, a panel, an action and a test
-```
+**Simulate**
+- Play, pause, step and stop (`Space`, `Esc`). Stop returns to the authored scene, keeping edits you made while it ran. The status bar shows the real-time factor.
 
-```bash
-gs-studio new-distribution "acme sim"       # your own branded app: name, accent, logo, chosen extensions
-```
+**Keep it in Python**
+- The console shows every edit as the Genesis Python it corresponds to. **Export .py** writes a standalone script that rebuilds the scene with plain Genesis (a test checks it matches).
+- Use a scene you built in the studio from your own code:
 
-Two reference extensions ship in the box and use only the public SDK: **Scene stats** (a panel) and **Scatter** (a toolbar action that adds objects in one undo step). Test an extension with `genesis_studio.sdk.testing.ExtensionHarness`, which runs it against a real headless studio.
+  ```python
+  scene, entities = genesis_studio.load_project("examples/tiago_dual.gstudio")
+  scene.build(n_envs=1024)
+  ```
 
-### Development
+- Or attach the studio to the script you already have:
 
-```bash
-.venv/bin/python -m pytest
-```
+  ```python
+  studio = genesis_studio.attach(scene)   # edits, Pause and Step apply inside your scene.step()
+  ```
 
-For hot-reloading UI work, run `.venv/bin/gs-studio --no-browser --port 8765` and `npm run dev` in `web/`, then open http://localhost:5173.
+**Let an agent drive it**
+- `gs-studio mcp` is an MCP server (23 tools) that drives a running studio through the same undoable command bus you use, so you watch its edits happen live. Register it with `claude mcp add genesis-studio -- gs-studio mcp`; a Claude Code skill is in `skills/genesis-studio/`.
 
-## What it will be
+**Extend it, or ship your own simulator**
+- `gs-studio new-extension "acme tools"` scaffolds an extension: ops, undoable commands, web panels and toolbar actions on the stable `genesis_studio.sdk` API, with a test harness.
+- `gs-studio new-distribution "acme sim"` scaffolds your own branded app (name, accent colour, logo, chosen extensions) with no fork.
 
-- **An entrypoint into simulation.** A stage tree, inspector, gizmos, play/step/stop, and importers for URDF, MJCF, USD, and meshes. The GUI comes first, and Python is always there: every edit shows up as `gs` code, and any project exports to a plain script.
-- **Attach mode.** `genesis_studio.attach(scene)` puts the studio on top of the training script you already have.
-- **A foundation for your own product.** A stable extension SDK (Python + web) and **distributions**: ship `your-sim` as Genesis Studio core plus your own extensions, branding, and layout, with no fork required.
-- **What Genesis does best.** Multiphysics authoring (rigid, MPM, SPH, PBD, FEM), differentiable tools (gradient-based system identification, trajectory optimization), views over thousands of batched envs, and bit-exact replay.
-- **Remote-first.** The UI runs in a browser, the GPU can be anywhere, and it works on macOS (Metal).
+## Examples
 
-The roadmap follows NVIDIA Isaac Sim's feature set area by area. See the [parity matrix](PLAN.md#5-parity-matrix-isaac-sim-62--genesis-studio). Tracks marked **Open** are designed for community and partner teams to own.
+| | |
+|---|---|
+| `examples/tiago_dual.gstudio` + `tiago_dual_demo.py` | Mobile bimanual robot (PAL TIAGo Dual, from MuJoCo Menagerie, Apache-2.0) with a scripted drive, reach and wave in attach mode |
+| `examples/franka_cubes.gstudio` | Franka arm, materials and colours |
+| `examples/ur5e_tabletop.gstudio` | UR5e, a fixed table, a mesh with automatic convex decomposition |
+| `examples/go2_quadruped.gstudio` | Unitree Go2 (URDF) |
+| `examples/usd_crates.gstudio` | A USD stage loaded from the project's own `assets/` folder |
+| `examples/attach_demo.py` | Attach mode on a minimal control loop |
+
+## Docs
+
+`.venv/bin/mkdocs serve`, then open http://127.0.0.1:8000. Sources are in [`docs/`](docs/): getting started, the editor, projects and export, attach mode, MCP, extensions, web panels, distributions, architecture, and the [design system](docs/design-system.md).
+
+## Roadmap
+
+Genesis Studio follows NVIDIA Isaac Sim's feature set area by area. The [parity matrix](PLAN.md#5-parity-matrix-isaac-sim-62--genesis-studio) marks what the core team builds and which tracks are **Open** for community and partner teams. Next up: robotics tooling (joint inspector, IK poser, gain tuner), multiphysics authoring (MPM, SPH, FEM, PBD), sensors and rendering, synthetic data, learning, and ROS 2.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) (DCO sign-off, no CLA), the [Code of Conduct](CODE_OF_CONDUCT.md) and [SECURITY.md](SECURITY.md). Open tracks in the [parity matrix](PLAN.md#5-parity-matrix-isaac-sim-62--genesis-studio) are good places to start.
+See [CONTRIBUTING.md](CONTRIBUTING.md) (DCO sign-off, no CLA), the [Code of Conduct](CODE_OF_CONDUCT.md) and [SECURITY.md](SECURITY.md). Run the tests with `.venv/bin/python -m pytest`.
 
 ## License
 
-[Apache-2.0](LICENSE), the same license as genesis-world.
+[Apache-2.0](LICENSE), the same license as genesis-world. Third-party assets keep their own licenses; see each example's `assets/` folder (e.g. [the TIAGo Dual notice](examples/tiago_dual.gstudio/assets/NOTICE.md)).
 
-Genesis Studio is an independent project. It is not affiliated with or endorsed by Genesis AI or NVIDIA. "Isaac Sim" is a trademark of NVIDIA Corporation and is used here only for comparison.
+Genesis Studio is an independent project. It is not affiliated with or endorsed by Genesis AI, NVIDIA, PAL Robotics or Google DeepMind. "Isaac Sim" is a trademark of NVIDIA Corporation and is used here only for comparison.

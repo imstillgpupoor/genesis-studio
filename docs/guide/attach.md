@@ -29,4 +29,16 @@ Genesis lets code register a callback that runs at the start of every `scene.ste
 
 Your script still owns the scene's construction, so edits that would rebuild it (changing a mesh, adding an entity) are refused with an explanation. To edit those, **Save** a snapshot as a `.gstudio` project and open it with `gs-studio`.
 
-`attach()` options: `port` (`0` picks a free one), `host`, `open_browser`, `project` (where Save writes). `studio.close()` unhooks everything, and the scene keeps working as plain Genesis.
+`attach()` options: `port` (`0` picks a free one), `host`, `open_browser`, `project` (where Save writes), and `paused=True` to hold the script's first step until you press Play or Step. `studio.close()` unhooks everything, and the scene keeps working as plain Genesis.
+
+Your loop sets the pace. If it should run in real time, sleep to match simulated time, re-anchoring after pauses; `examples/tiago_dual_demo.py` has a small `RealTimeClock` that does this.
+
+## Use a studio scene from your own code
+
+`genesis_studio.load_project(path)` builds an unbuilt `gs.Scene` from a `.gstudio` project, exactly as the studio does, and returns it with a `{name: entity}` map. The scene is plain Genesis, so you choose `n_envs`, the backend and the viewer:
+
+```python
+scene, entities = genesis_studio.load_project("examples/tiago_dual.gstudio", show_viewer=False)
+scene.build(n_envs=1024)
+robot = entities["tiago"]
+```
