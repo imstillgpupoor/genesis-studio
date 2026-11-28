@@ -102,7 +102,8 @@ class Runtime:
 
     # ------------------------------------------------------------------ thread plumbing
     def start(self, timeout: float = 120.0) -> "Runtime":
-        self._thread.start()
+        if not self._thread.is_alive() and not self._ready.is_set():
+            self._thread.start()
         self._ready.wait(timeout)
         if self._init_error is not None:
             raise RuntimeError(f"Genesis failed to initialize: {self._init_error}") from self._init_error
