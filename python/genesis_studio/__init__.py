@@ -10,4 +10,11 @@ def attach(scene, **kwargs):
     return _attach(scene, **kwargs)
 
 
-__all__ = ["__version__", "attach"]
+def load_project(path, **scene_overrides):
+    """Load a ``.gstudio`` project into an unbuilt ``gs.Scene``: ``scene, entities = load_project(path)``."""
+    from genesis_studio.loader import load_project as _load
+
+    return _load(path, **scene_overrides)
+
+
+__all__ = ["__version__", "attach", "load_project"]

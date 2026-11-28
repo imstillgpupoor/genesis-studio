@@ -1,0 +1,122 @@
+{
+  "format_version": 1,
+  "settings": {
+    "sim": {
+      "type": "options.SimOptions",
+      "params": {
+        "dt": 0.01
+      }
+    }
+  },
+  "entities": [
+    {
+      "id": "ground01",
+      "name": "ground",
+      "morph": {
+        "type": "morphs.Plane",
+        "params": {}
+      },
+      "material": null,
+      "surface": null
+    },
+    {
+      "id": "tiago001",
+      "name": "tiago",
+      "morph": {
+        "type": "morphs.MJCF",
+        "params": {
+          "file": "assets/pal_tiago_dual/tiago_dual_position.xml"
+        }
+      },
+      "material": null,
+      "surface": null
+    },
+    {
+      "id": "bench001",
+      "name": "bench",
+      "morph": {
+        "type": "morphs.Box",
+        "params": {
+          "size": [
+            0.6,
+            0.9,
+            0.72
+          ],
+          "pos": [
+            1.43,
+            0.0,
+            0.36
+          ],
+          "fixed": true
+        }
+      },
+      "material": null,
+      "surface": {
+        "type": "surfaces.Default",
+        "params": {
+          "color": [
+            0.36,
+            0.39,
+            0.44
+          ]
+        }
+      }
+    },
+    {
+      "id": "crate001",
+      "name": "crate",
+      "morph": {
+        "type": "morphs.Box",
+        "params": {
+          "size": [
+            0.07,
+            0.07,
+            0.07
+          ],
+          "pos": [
+            1.52,
+            0.24,
+            0.755
+          ]
+        }
+      },
+      "material": null,
+      "surface": null
+    },
+    {
+      "id": "can00001",
+      "name": "can",
+      "morph": {
+        "type": "morphs.Cylinder",
+        "params": {
+          "radius": 0.033,
+          "height": 0.12,
+          "pos": [
+            1.52,
+            -0.24,
+            0.78
+          ]
+        }
+      },
+      "material": null,
+      "surface": null
+    },
+    {
+      "id": "ball0001",
+      "name": "ball",
+      "morph": {
+        "type": "morphs.Sphere",
+        "params": {
+          "radius": 0.04,
+          "pos": [
+            1.6,
+            0.0,
+            0.76
+          ]
+        }
+      },
+      "material": null,
+      "surface": null
+    }
+  ]
+}

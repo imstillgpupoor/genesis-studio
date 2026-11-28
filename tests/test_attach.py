@@ -94,3 +94,27 @@ def test_detach_unhooks_from_scene(user_script):
     studio.close()
     assert runtime._pre_step not in scene._pre_step_callbacks
     user_script["studio"] = type("Closed", (), {"close": lambda self: None})()  # fixture teardown closes again
+
+
+def test_attach_can_start_paused(runtime):
+    def script():
+        import genesis as gs
+
+        scene = gs.Scene(show_viewer=False)
+        scene.add_entity(gs.morphs.Box(size=(0.05, 0.05, 0.05), pos=(0, 0, 0.5)), name="box")
+        scene.build()
+        studio = genesis_studio.attach(scene, port=0, open_browser=False, paused=True)
+        try:
+            for _ in range(5):
+                scene.step()  # vetoed: the studio holds the script until Play
+            held = scene.sim.cur_step_global
+            studio._runtime.mode = "playing"
+            for _ in range(5):
+                scene.step()
+            return held, scene.sim.cur_step_global
+        finally:
+            studio.close()
+            scene.destroy()
+
+    held, after = runtime.call(script)
+    assert held == 0 and after == 5

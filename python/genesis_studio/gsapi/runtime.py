@@ -28,8 +28,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from genesis_studio.core.commands import LIVE_PARAMS
-from genesis_studio.core.stage import SETTINGS, EntityNode, Stage, instantiate, is_stage_morph
+from genesis_studio.core.stage import EntityNode, Stage, instantiate, is_stage_morph
 from genesis_studio.gsapi import geometry
+from genesis_studio.loader import build_scene, scene_kwargs
 
 EventFn = Callable[[str, Any], None]
 
@@ -233,11 +234,7 @@ class Runtime:
 
     # ------------------------------------------------------------------ runtime-thread implementations
     def _scene_kwargs(self, stage: Stage) -> dict[str, Any]:
-        kwargs: dict[str, Any] = {"show_viewer": False}
-        for key, (kwarg, _default) in SETTINGS.items():
-            if key in stage.settings:
-                kwargs[kwarg] = instantiate(stage.settings[key])
-        return kwargs
+        return scene_kwargs(stage, show_viewer=False)
 
     def _sync(self, stage: Stage) -> dict[str, Any]:
         if self.scene is None or self.built is None:
@@ -275,7 +272,6 @@ class Runtime:
             entity.set_friction(node.material.params["friction"])
 
     def _build(self, stage: Stage, fresh: bool) -> None:
-        import genesis as gs
         from genesis.engine.interactive_scene import InteractiveScene
 
         self.building = True
@@ -286,17 +282,7 @@ class Runtime:
                 if self.scene is not None:
                     with contextlib.suppress(Exception):  # a half-built scene may not tear down cleanly
                         self.scene.destroy()
-                scene = gs.Scene(**self._scene_kwargs(stage))
-                for node in stage.entities:
-                    kwargs = {
-                        "morph": instantiate(node.morph),
-                        "material": instantiate(node.material),
-                        "surface": instantiate(node.surface),
-                    }
-                    if is_stage_morph(node.morph):
-                        scene.add_stage(**kwargs)
-                    else:
-                        scene.add_entity(**kwargs, name=node.name)
+                scene, _entities = build_scene(stage, show_viewer=False)
                 scene.build()
                 self.scene, self.iscene = scene, InteractiveScene(scene)
             else:

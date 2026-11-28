@@ -52,11 +52,12 @@ class StudioHandle:
 
 
 def attach(scene, port: int = 8765, host: str = "127.0.0.1", open_browser: bool = True,
-           project: str | None = None) -> StudioHandle:
+           project: str | None = None, paused: bool = False) -> StudioHandle:
     """Serve Genesis Studio for ``scene`` (already built). Returns once the server is listening.
 
     ``project`` is where "Save" writes the snapshot of the live scene (default: ``./attached.gstudio``).
-    Pass ``port=0`` to pick a free port.
+    Pass ``port=0`` to pick a free port. ``paused=True`` holds the script's first ``scene.step()`` until you press
+    Play (or Step) in the studio.
     """
     from genesis_studio.gsapi.attached import AttachedRuntime
     from genesis_studio.server.app import StudioSession, make_app
@@ -64,6 +65,8 @@ def attach(scene, port: int = 8765, host: str = "127.0.0.1", open_browser: bool 
     if not getattr(scene, "is_built", False):
         raise RuntimeError("attach() needs a built scene: call scene.build() first")
     runtime = AttachedRuntime(scene).start()
+    if paused:
+        runtime.mode = "paused"
     session = StudioSession(project, runtime=runtime, stage=runtime.built.clone())
     app = make_app(session)
     loop = asyncio.new_event_loop()
