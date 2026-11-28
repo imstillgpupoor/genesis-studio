@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Genesis Studio P0</title>
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --line:#262b36; --text:#d7dce5; --muted:#8a93a6; --accent:#5aa9ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; height:100vh; display:grid; grid-template-columns: 1fr 300px; grid-template-rows: 1fr 140px;
+         background:var(--bg); color:var(--text); font:13px/1.4 ui-sans-serif, system-ui, sans-serif; }
+  #view { grid-row: 1 / 2; grid-column: 1 / 2; position:relative; }
+  #view canvas { display:block; width:100%; height:100%; }
+  #hud { position:absolute; left:10px; top:8px; color:var(--muted); font:12px ui-monospace, monospace; }
+  #side { grid-row: 1 / 3; grid-column: 2; background:var(--panel); border-left:1px solid var(--line); overflow:auto; padding:10px; }
+  #console { grid-row: 2; grid-column: 1; background:#0b0d11; border-top:1px solid var(--line); overflow:auto;
+             padding:8px 10px; font:12px ui-monospace, monospace; color:#9fe0a8; white-space:pre-wrap; }
+  h3 { margin:12px 0 6px; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+  button { background:#222836; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:4px 10px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  .row { display:flex; gap:6px; flex-wrap:wrap; }
+  .dof { display:grid; grid-template-columns: 90px 1fr 44px; gap:6px; align-items:center; margin:3px 0; }
+  .dof span { color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .dof output { text-align:right; font-family:ui-monospace, monospace; color:var(--muted); }
+  input[type=range] { width:100%; }
+  #tree div { padding:1px 4px; border-radius:3px; cursor:pointer; white-space:nowrap; }
+  #tree div.sel { background:#24406a; }
+  #tree .ent { color:var(--text); font-weight:600; }
+  #tree .lnk { color:var(--muted); padding-left:14px; }
+</style>
+</head>
+<body>
+<div id="view"><div id="hud">connecting…</div></div>
+<div id="side">
+  <h3>Simulation</h3>
+  <div class="row">
+    <button data-cmd="play">Play</button><button data-cmd="pause">Pause</button>
+    <button data-cmd="step">Step</button><button data-cmd="reset">Reset</button>
+  </div>
+  <h3>franka joints (PD targets)</h3>
+  <div id="dofs"></div>
+  <h3>Stage</h3>
+  <div id="tree"></div>
+</div>
+<div id="console"></div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const view = document.getElementById("view"), hud = document.getElementById("hud");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(devicePixelRatio);
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0f1115);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 100);
+camera.up.set(0, 0, 1);                      // Genesis is Z-up
+camera.position.set(2.0, 1.2, 1.4);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0.3, 0, 0.4);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x333344, 1.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(2, 1, 3); scene.add(sun);
+const grid = new THREE.GridHelper(4, 40, 0x334, 0x223); grid.rotation.x = Math.PI / 2; scene.add(grid);
+
+function resize() {
+  const r = view.getBoundingClientRect();
+  renderer.setSize(r.width, r.height, false);
+  camera.aspect = r.width / r.height; camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize); resize();
+
+const log = (s) => { const c = document.getElementById("console"); c.textContent += s + "\n"; c.scrollTop = c.scrollHeight; };
+const palette = [0xc9ced8, 0x5aa9ff, 0xffb35a, 0x7bd88f, 0xe07a7a, 0xb48ead];
+let header = null, linkObjs = [], selected = null, stats = {}, frames = 0, lastFpsT = performance.now(), clientFps = 0, simT = 0;
+
+const ws = new WebSocket(`ws://${location.host}/ws`);
+ws.binaryType = "arraybuffer";
+ws.onopen = () => { hud.textContent = "connected"; };
+ws.onclose = () => { hud.textContent = "disconnected"; };
+ws.onmessage = (ev) => {
+  if (typeof ev.data === "string") {
+    const m = JSON.parse(ev.data);
+    if (m.type === "scene") { header = m; }
+    else if (m.type === "log") log(">>> " + m.python);
+    else if (m.type === "stats") stats = m;
+    return;
+  }
+  if (header && linkObjs.length === 0) { buildGeometry(ev.data); return; }
+  applyPoses(ev.data);
+};
+
+function buildGeometry(buf) {
+  const V = new Float32Array(buf, 0, header.vertexBytes / 4);
+  const I = new Uint32Array(buf, header.vertexBytes, header.indexBytes / 4);
+  const tree = document.getElementById("tree");
+  let lastEntity = null, eIdx = -1;
+  for (const L of header.links) {
+    if (L.entity !== lastEntity) {
+      eIdx++; lastEntity = L.entity;
+      const d = document.createElement("div"); d.className = "ent"; d.textContent = L.entity; tree.appendChild(d);
+    }
+    const group = new THREE.Group();
+    group.matrixAutoUpdate = true;
+    for (const m of L.meshes) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(V.slice(m.vOffset * 3, (m.vOffset + m.vCount) * 3), 3));
+      g.setIndex(new THREE.BufferAttribute(I.slice(m.iOffset, m.iOffset + m.iCount), 1));
+      g.computeVertexNormals();
+      const color = m.color ? new THREE.Color(...m.color) : new THREE.Color(L.entity === "ground" ? 0x2a2f3a : palette[eIdx % palette.length]);
+      const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, metalness: 0.1, roughness: 0.7 }));
+      mesh.userData.link = L;
+      group.add(mesh);
+    }
+    group.userData.link = L;
+    scene.add(group);
+    linkObjs[L.idx] = group;
+    const d = document.createElement("div"); d.className = "lnk"; d.textContent = L.name;
+    d.onclick = () => select(L.idx); L.row = d; tree.appendChild(d);
+  }
+  const dofs = document.getElementById("dofs");
+  header.dofNames.forEach((name, i) => {
+    const lo = header.dofLimits[i], hi = header.dofLimitsUpper[i];
+    const row = document.createElement("div"); row.className = "dof";
+    row.innerHTML = `<span title="${name}">${name}</span><input type="range" min="${lo}" max="${hi}" step="0.001" value="${header.targets[i]}"><output>${header.targets[i].toFixed(2)}</output>`;
+    const input = row.querySelector("input"), out = row.querySelector("output");
+    input.oninput = () => { out.textContent = (+input.value).toFixed(2); ws.send(JSON.stringify({ cmd: "set_dof", i, value: +input.value })); };
+    dofs.appendChild(row);
+  });
+  log(`# scene received: ${header.links.length} links, ${((header.vertexBytes + header.indexBytes) / 1024).toFixed(0)} KB geometry, build ${header.buildSeconds}s`);
+}
+
+function applyPoses(buf) {
+  const dv = new DataView(buf);
+  simT = dv.getFloat32(4, true);
+  const P = new Float32Array(buf, 8);
+  for (let i = 0; i < header.nLinks; i++) {
+    const o = linkObjs[i]; if (!o) continue;
+    const b = i * 7;
+    o.position.set(P[b], P[b + 1], P[b + 2]);
+    o.quaternion.set(P[b + 4], P[b + 5], P[b + 6], P[b + 3]);   // wxyz -> xyzw
+  }
+  frames++;
+  window.__p0.poseFrames++;
+}
+window.__p0 = { poseFrames: 0, linkPos: (i) => linkObjs[i]?.position.toArray(), render: () => renderer.render(scene, camera) };
+
+function select(idx) {
+  if (selected !== null) {
+    linkObjs[selected].children.forEach(m => m.material.emissive.setHex(0x000000));
+    header.links.find(l => l.idx === selected).row.classList.remove("sel");
+  }
+  selected = idx;
+  if (idx === null) return;
+  linkObjs[idx].children.forEach(m => m.material.emissive.setHex(0x1d4f8f));
+  const L = header.links.find(l => l.idx === idx); L.row.classList.add("sel");
+  log(`# selected ${L.entity}/${L.name}   ->   scene.entities[...] .get_link("${L.name}")`);
+}
+
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+let downXY = null;
+renderer.domElement.addEventListener("pointerdown", e => downXY = [e.clientX, e.clientY]);
+renderer.domElement.addEventListener("pointerup", e => {
+  if (!downXY || Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) > 4) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(linkObjs.filter(Boolean), true).find(h => h.object.userData.link && h.object.userData.link.entity !== "ground");
+  select(hit ? hit.object.userData.link.idx : null);
+});
+
+document.querySelectorAll("button[data-cmd]").forEach(b => b.onclick = () => ws.send(JSON.stringify({ cmd: b.dataset.cmd })));
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  controls.update();
+  renderer.render(scene, camera);
+  if (now - lastFpsT > 1000) { clientFps = frames * 1000 / (now - lastFpsT); frames = 0; lastFpsT = now; }
+  if (header) hud.textContent = `sim t=${simT.toFixed(2)}s · pose frames ${clientFps.toFixed(0)}/s · server ${stats.fps ?? "–"}/s · ${stats.frameBytes ?? "–"} B/frame · ${stats.kbps ?? "–"} kbit/s`;
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

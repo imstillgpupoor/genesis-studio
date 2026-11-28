@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "p0-proto",
+      "runtimeExecutable": ".venv/bin/python",
+      "runtimeArgs": ["spikes/proto/server.py", "--backend", "cpu", "--port", "8765"],
+      "port": 8765
+    }
+  ]
+}
